@@ -283,10 +283,11 @@ footer{
   .quick-grid{grid-template-columns:1fr;}
   .quick-field.full{grid-column:auto;}
 }
-/* Very narrow phones (≈320px): the standard 600px row grid still overflows,
-   pushing the dismiss control out of view. Tighten fixed columns, gaps, and
-   padding so the full row (including dismiss) fits without sideways scroll. */
-@media (max-width:380px){
+/* Narrow phones (≈430px and below, including 390px models): the standard
+   600px row grid still overflows, pushing the dismiss control out of view
+   and clipping the LOCATION header. Tighten fixed columns, gaps, padding,
+   and header type so the full row fits without sideways scroll. */
+@media (max-width:430px){
   .board-cols,.board-row{
     grid-template-columns:26px 48px 44px minmax(60px,1fr) 40px 26px;
     column-gap:0.4rem;

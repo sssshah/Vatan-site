@@ -1144,6 +1144,12 @@ function notifyMailerLite(email, source) {
 // Form submit
 document.getElementById('resForm').addEventListener('submit', async function(e) {
   e.preventDefault();
+  // Re-entry guard: a disabled button stops taps, but the form can still be
+  // resubmitted via Enter key or requestSubmit() while a request is in
+  // flight. One booking per form until this one settles.
+  if (this.dataset.submitting === 'true') return;
+  this.dataset.submitting = 'true';
+  const form = this;
   const btn = this.querySelector('.btn-reserve');
   // Disable upfront: the availability re-check below awaits the network, and
   // a second tap during that window would otherwise send a duplicate booking.
@@ -1151,7 +1157,7 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
   await loadIntakeStops();
   // updateReservationAvailability sets the button's disabled state itself
   // (disabled when the date is blocked), so don't touch it on this path.
-  if (!updateReservationAvailability()) return;
+  if (!updateReservationAvailability()) { delete form.dataset.submitting; return; }
   const required = ['firstName','lastName','email','phone','resDate','resTime','partySize'];
   let valid = true;
   required.forEach(id => {
@@ -1163,7 +1169,7 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
       el.style.borderColor = '';
     }
   });
-  if (!valid) { btn.disabled = false; return; }
+  if (!valid) { btn.disabled = false; delete form.dataset.submitting; return; }
 
   btn.innerHTML = 'Sending…';
   fetch('/', {
@@ -1188,6 +1194,7 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
   })
   .catch(() => {
     btn.disabled = false;
+    delete form.dataset.submitting;
     btn.innerHTML = '✨ &nbsp; Confirm Reservation';
     document.getElementById('resFormError').style.display = 'block';
   });
