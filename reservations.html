@@ -187,6 +187,11 @@ nav.scrolled{box-shadow:0 4px 24px rgba(0,0,0,0.3);}
 /* FORM SIDE */
 .res-form-wrap{
   position:sticky;top:90px;
+  /* The info panels use a transform-based reveal animation, which gives them
+     a permanent stacking context that can paint over (and swallow taps for)
+     the sticky form/success card at some scroll positions. Keep the card —
+     and both Confirm buttons — above them. */
+  z-index:1;
 }
 
 .form-card{
@@ -985,8 +990,11 @@ function intakeStopBlock(locationCode, date) {
 function refreshReservationAvailability() {
   // Recompute "today" on every refresh: on a page left open past midnight
   // the min date and the flag lookup would otherwise stay on yesterday.
+  // A date picked before midnight is now in the past, so clear it rather
+  // than let the form submit a stale day.
   const now = new Date();
   dateInput.min = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  if (dateInput.value && dateInput.value < dateInput.min) dateInput.value = '';
   loadIntakeStops().finally(updateReservationAvailability);
 }
 
@@ -1169,7 +1177,17 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
   // Disable upfront: the availability re-check below awaits the network, and
   // a second tap during that window would otherwise send a duplicate booking.
   btn.disabled = true;
+  // Snapshot what Confirm was tapped for: the availability check below awaits
+  // the network, and the location/date/time can be changed mid-flight. If
+  // anything changed, abort and let the user tap Confirm again deliberately —
+  // posting to a just-switched location would book the wrong thing.
+  const submitKey = currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value;
   await loadIntakeStops();
+  if (currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value !== submitKey) {
+    delete form.dataset.submitting;
+    updateReservationAvailability();
+    return;
+  }
   // updateReservationAvailability sets the button's disabled state itself
   // (disabled when the date is blocked), so don't touch it on this path.
   if (!updateReservationAvailability()) { delete form.dataset.submitting; return; }
@@ -1192,7 +1210,11 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(new FormData(this)).toString()
   })
-  .then(() => {
+  .then(response => {
+    // fetch() resolves on HTTP errors (503, etc.) — only a 2xx means the
+    // booking was actually stored. Anything else is a failed booking.
+    if (!response || !response.ok) throw new Error(`booking failed (${response && response.status})`);
+    delete form.dataset.submitting;
     this.style.display = 'none';
     document.querySelector('.ot-section').style.display = 'none';
     document.getElementById('formSuccess').classList.add('show');
@@ -1216,6 +1238,7 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
 });
 
 function resetForm() {
+  delete document.getElementById('resForm').dataset.submitting;
   document.getElementById('resForm').reset();
   document.getElementById('resForm').style.display = '';
   document.getElementById('resFormError').style.display = 'none';
