@@ -1,6 +1,6 @@
 {
   "enabled": true,
-  "updated": "2026-11-27",
+  "updated": "2026-11-29",
   "locations": {
     "EDI": {
       "enabled": true,
@@ -55,6 +55,9 @@
           "active": true,
           "allDay": true,
           "message": "Online reservations for Edison are temporarily unavailable for this date."
+        },
+        "2026-12-01": {
+          "active": false
         }
       }
     },
