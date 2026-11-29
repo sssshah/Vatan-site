@@ -717,6 +717,15 @@ function intakeTargetCode() {
 
 async function loadIntakeStopState() {
   const code = intakeTargetCode();
+  // Stops are today-only (the function rejects any other date), so the stop
+  // control and its status belong to today's view. Showing them on other
+  // dates made a one-day stop look like it blocked every day.
+  if (viewedDateKey() !== nyToday()) {
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.hidden = true;
+    intakeStopStateEl.textContent = '';
+    return;
+  }
   if (!code) {
     intakeStopButton.hidden = true;
     intakeStopStateEl.hidden = true;
@@ -822,6 +831,7 @@ boardDateInput.addEventListener('change', () => {
   if (!boardDateInput.value) boardDateInput.value = nyToday();
   syncDateParam();
   loadBoard();
+  loadIntakeStopState();
 });
 
 async function postMark(id, patch) {
