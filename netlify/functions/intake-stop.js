@@ -9,9 +9,9 @@
 //   GET  ?date=YYYY-MM-DD (optional, defaults to today in America/New_York)
 //        -> { date, stops: { JC: { stopped, at }, ... } } (no PII)
 //   POST { location: "Edison"|"EDI"|..., date? }
-//        -> records { stopped: true, at } for that location for today.
-//        Only today's date is accepted. Any reopen/clear action is
-//        rejected with 400.
+//        -> records { stopped: true, at } for that location for that date.
+//        Today or any future date is accepted; past dates are rejected.
+//        Any reopen/clear action is rejected with 400.
 //
 // Requires NETLIFY_ACCESS_TOKEN (same env var the reservations-board
 // function already uses). No new secrets.
@@ -121,8 +121,8 @@ exports.handler = async (event) => {
         return { statusCode: 400, body: JSON.stringify({ error: 'Invalid date' }) };
       }
     }
-    if (date !== todayInNY()) {
-      return { statusCode: 400, body: JSON.stringify({ error: 'Only today can be stopped' }) };
+    if (date < todayInNY()) {
+      return { statusCode: 400, body: JSON.stringify({ error: 'Cannot stop a past date' }) };
     }
     try {
       const entry = { stopped: true, at: new Date().toISOString() };

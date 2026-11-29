@@ -947,7 +947,7 @@ function rawReservationEntry(config, locationCode, date) {
   return location.blockedDates[date] || null;
 }
 
-// One-way intake stop (set from the reservations board, today only).
+// One-way intake stop (set from the reservations board, any date today+).
 // Staff can STOP online intake; only an explicit "active": false JSON entry
 // (owner, via git) reopens while a stop flag exists. Fail-open: if the flag
 // cannot be loaded, the static JSON alone decides.
@@ -961,9 +961,12 @@ function intakeTodayNY() {
 
 async function loadIntakeStops() {
   try {
+    // Flags are day-keyed: ask for the date the customer actually picked
+    // (today or a future stop), not unconditionally today.
+    const wantDate = dateInput.value || intakeTodayNY();
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(`/.netlify/functions/intake-stop?date=${intakeTodayNY()}`, {
+    const response = await fetch(`/.netlify/functions/intake-stop?date=${wantDate}`, {
       cache: 'no-store',
       signal: controller.signal
     });
@@ -977,7 +980,10 @@ async function loadIntakeStops() {
 }
 
 function intakeStopBlock(locationCode, date) {
-  if (!locationCode || !date || date !== intakeTodayNY()) return null;
+  // intakeStopState always holds the flags for the requested date (see
+  // loadIntakeStops), so no date comparison is needed here — just no
+  // blocking before a date is picked.
+  if (!locationCode || !date) return null;
   const entry = intakeStopState[locationCode];
   if (!entry || entry.stopped !== true) return null;
   return {

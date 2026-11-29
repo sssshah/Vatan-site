@@ -703,9 +703,9 @@ function escapeHtml(str) {
 const boardDateInput = document.getElementById('boardDate');
 
 // One-way intake stop: staff can STOP online bookings for the viewed
-// location for today. No reopen control exists here — reopening is done by
-// the owner via reservation-availability.json. Quick Add (staff/phone) is
-// intentionally not gated by this flag.
+// location for today or a future date. No reopen control exists here —
+// reopening is done by the owner via reservation-availability.json.
+// Quick Add (staff/phone) is intentionally not gated by this flag.
 const intakeStopButton = document.getElementById('intakeStopButton');
 const intakeStopStateEl = document.getElementById('intakeStopState');
 const INTAKE_LOC_CODES = { jc: 'JC', ew: 'EW', edi: 'EDI', ed: 'EDI' };
@@ -720,13 +720,10 @@ async function loadIntakeStopState() {
   // Stops are today-only (the function rejects any other date), so the stop
   // control and its status belong to today's view. Showing them on other
   // dates made a one-day stop look like it blocked every day.
-  if (viewedDateKey() !== nyToday()) {
-    intakeStopButton.hidden = true;
-    intakeStopStateEl.hidden = true;
-    intakeStopStateEl.textContent = '';
-    return;
-  }
-  if (!code) {
+  const viewing = viewedDateKey();
+  // Stops exist for today and future dates only (the function rejects past
+  // dates). Past views get neither the button nor a status.
+  if (!code || viewing < nyToday()) {
     intakeStopButton.hidden = true;
     intakeStopStateEl.hidden = true;
     intakeStopStateEl.textContent = '';
@@ -734,7 +731,7 @@ async function loadIntakeStopState() {
   }
   let stops = {};
   try {
-    const res = await fetch(`/.netlify/functions/intake-stop?date=${nyToday()}`, { cache: 'no-store' });
+    const res = await fetch(`/.netlify/functions/intake-stop?date=${viewing}`, { cache: 'no-store' });
     if (res.ok) stops = ((await res.json()).stops) || {};
   } catch (err) {
     stops = {};
@@ -749,7 +746,7 @@ async function loadIntakeStopState() {
     if (jr.ok) {
       const cfg = await jr.json();
       const lloc = cfg && cfg.enabled === true && cfg.locations && cfg.locations[code];
-      const ent = lloc && lloc.enabled === true && lloc.blockedDates && lloc.blockedDates[nyToday()];
+      const ent = lloc && lloc.enabled === true && lloc.blockedDates && lloc.blockedDates[viewedDateKey()];
       ownerReopened = Boolean(ent && ent.active === false);
     }
   } catch (err) {}
@@ -779,8 +776,10 @@ intakeStopButton.addEventListener('click', async () => {
   const code = intakeTargetCode();
   if (!code || intakeStopButton.disabled) return;
   const label = INTAKE_LOC_NAMES[code] || code;
+  const viewing = viewedDateKey();
+  const whenLabel = viewing === nyToday() ? 'TODAY' : prettyDate(viewing);
   const confirmed = confirm(
-    `Stop ONLINE reservations for ${label} TODAY?\n\nGuests will see "temporarily unavailable" and be routed to call. Phone/staff entries still work. This cannot be undone from here — only the site owner can reopen.`
+    `Stop ONLINE reservations for ${label} on ${whenLabel}?\n\nGuests will see "temporarily unavailable" and be routed to call. Phone/staff entries still work. This cannot be undone from here — only the site owner can reopen.`
   );
   if (!confirmed) return;
   intakeStopButton.disabled = true;
@@ -788,7 +787,7 @@ intakeStopButton.addEventListener('click', async () => {
     const res = await fetch('/.netlify/functions/intake-stop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'stop-intake', location: code })
+      body: JSON.stringify({ action: 'stop-intake', location: code, date: viewing })
     });
     if (!res.ok) throw new Error(`stop failed (${res.status})`);
   } catch (err) {
