@@ -55,9 +55,6 @@
           "active": true,
           "allDay": true,
           "message": "Online reservations for Edison are temporarily unavailable for this date."
-        },
-        "2026-12-01": {
-          "active": false
         }
       }
     },
