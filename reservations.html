@@ -983,12 +983,27 @@ function intakeStopBlock(locationCode, date) {
 }
 
 function refreshReservationAvailability() {
+  // Recompute "today" on every refresh: on a page left open past midnight
+  // the min date and the flag lookup would otherwise stay on yesterday.
+  const now = new Date();
+  dateInput.min = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   loadIntakeStops().finally(updateReservationAvailability);
 }
 
 function setReservationFieldsDisabled(disabled) {
   document.querySelectorAll('#resForm input:not([type="hidden"]):not([name="bot-field"]), #resForm select, #resForm textarea')
     .forEach(field => { field.disabled = disabled; });
+}
+
+// Availability messages come from reservation-availability.json (owner-edited,
+// but defense in depth costs nothing): escape them before injecting into the
+// notice's innerHTML so message text can never become markup or script.
+function escapeAvailabilityText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function reservationTimeToMinutes(time) {
@@ -1061,7 +1076,7 @@ function updateReservationAvailability() {
     timeSelect.disabled = true;
     submitButton.disabled = true;
     submitButton.textContent = 'Date unavailable';
-    notice.innerHTML = `${message} Please call the restaurant at <a href="${phone.href}">${phone.display}</a> for assistance, or choose another date.`;
+    notice.innerHTML = `${escapeAvailabilityText(message)} Please call the restaurant at <a href="${phone.href}">${phone.display}</a> for assistance, or choose another date.`;
     notice.classList.add('show');
     return false;
   }
@@ -1070,7 +1085,7 @@ function updateReservationAvailability() {
     const phone = reservationPhones[currentLocationCode];
     const ranges = block.blockedRanges
       .filter(range => range && range.start && range.end)
-      .map(range => `${range.start}–${range.end}`)
+      .map(range => `${escapeAvailabilityText(range.start)}–${escapeAvailabilityText(range.end)}`)
       .join(', ');
     if (selectedTimeWasBlocked) timeSelect.value = '';
     timeSelect.disabled = false;
