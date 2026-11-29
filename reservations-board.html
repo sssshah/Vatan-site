@@ -441,7 +441,7 @@ document.querySelectorAll('.filter-btn').forEach((button) => {
   if (isActive) button.setAttribute('aria-current', 'page');
   button.addEventListener('click', (event) => {
     localStorage.setItem(boardLocationKey, button.dataset.loc);
-    if (boardDateInput.value && boardDateInput.value !== nyToday()) {
+    if (!followsToday) {
       event.preventDefault();
       const url = new URL(button.href, location.origin);
       url.searchParams.set('date', boardDateInput.value);
@@ -611,8 +611,8 @@ async function loadQuickAvailability() {
 
 async function loadBoard() {
   const errorBanner = document.getElementById('errorBanner');
+  const viewing = viewedDateKey();
   try {
-    const viewing = viewedDateKey();
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
       const localRows = JSON.parse(localStorage.getItem('vatan-local-staff-reservations') || '[]')
         .filter((row) => row.date === viewing)
@@ -624,10 +624,11 @@ async function loadBoard() {
     const res = await fetch(`/.netlify/functions/reservations-board?loc=${encodeURIComponent(loc)}&date=${encodeURIComponent(viewing)}`, { cache: 'no-store' });
     if (!res.ok) throw new Error('bad response');
     const data = await res.json();
+    if (viewing !== viewedDateKey()) return;
     errorBanner.classList.remove('show');
     renderBoard(data.reservations || [], data.date || viewing);
   } catch (err) {
-    errorBanner.classList.add('show');
+    if (viewing === viewedDateKey()) errorBanner.classList.add('show');
   }
 }
 
@@ -701,6 +702,10 @@ function escapeHtml(str) {
 }
 
 const boardDateInput = document.getElementById('boardDate');
+const requestedDate = new URLSearchParams(location.search).get('date');
+boardDateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? requestedDate : '';
+let followsToday = !boardDateInput.value;
+if (followsToday) boardDateInput.value = nyToday();
 
 // One-way intake stop: staff can STOP online bookings for the viewed
 // location for today or a future date. No reopen control exists here —
@@ -717,9 +722,6 @@ function intakeTargetCode() {
 
 async function loadIntakeStopState() {
   const code = intakeTargetCode();
-  // Stops are today-only (the function rejects any other date), so the stop
-  // control and its status belong to today's view. Showing them on other
-  // dates made a one-day stop look like it blocked every day.
   const viewing = viewedDateKey();
   // Stops exist for today and future dates only (the function rejects past
   // dates). Past views get neither the button nor a status.
@@ -746,10 +748,11 @@ async function loadIntakeStopState() {
     if (jr.ok) {
       const cfg = await jr.json();
       const lloc = cfg && cfg.enabled === true && cfg.locations && cfg.locations[code];
-      const ent = lloc && lloc.enabled === true && lloc.blockedDates && lloc.blockedDates[viewedDateKey()];
+      const ent = lloc && lloc.enabled === true && lloc.blockedDates && lloc.blockedDates[viewing];
       ownerReopened = Boolean(ent && ent.active === false);
     }
   } catch (err) {}
+  if (viewing !== viewedDateKey()) return;
   if (flag && flag.stopped === true) {
     intakeStopButton.hidden = true;
     intakeStopStateEl.hidden = false;
@@ -810,27 +813,32 @@ function viewedDateKey() {
   return boardDateInput.value || nyToday();
 }
 
-(function initBoardDate() {
-  const q = new URLSearchParams(location.search).get('date');
-  boardDateInput.value = (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) ? q : nyToday();
-})();
-
 function syncDateParam() {
   const url = new URL(location.href);
-  const viewing = viewedDateKey();
-  if (viewing === nyToday()) {
+  if (followsToday) {
     url.searchParams.delete('date');
   } else {
-    url.searchParams.set('date', viewing);
+    url.searchParams.set('date', viewedDateKey());
   }
-  history.replaceState(null, '', `${url.pathname}?${url.searchParams.toString()}`);
+  history.replaceState(null, '', `${url.pathname}${url.search}`);
+}
+
+function refreshBoard() {
+  const today = nyToday();
+  if (followsToday && boardDateInput.value !== today) {
+    boardDateInput.value = today;
+    renderBoard([], today);
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.hidden = true;
+  }
+  loadBoard();
+  loadIntakeStopState();
 }
 
 boardDateInput.addEventListener('change', () => {
-  if (!boardDateInput.value) boardDateInput.value = nyToday();
+  followsToday = viewedDateKey() === nyToday();
   syncDateParam();
-  loadBoard();
-  loadIntakeStopState();
+  refreshBoard();
 });
 
 async function postMark(id, patch) {
@@ -1004,11 +1012,10 @@ quickForm.addEventListener('submit', async (event) => {
   }
 });
 
-loadBoard();
-loadIntakeStopState();
-setInterval(() => { loadBoard(); loadIntakeStopState(); }, 300000); // 5 minutes
+refreshBoard();
+setInterval(refreshBoard, 300000); // 5 minutes
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') loadIntakeStopState();
+  if (document.visibilityState === 'visible') refreshBoard();
 });
 
 if ('serviceWorker' in navigator) {

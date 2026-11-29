@@ -951,40 +951,30 @@ function rawReservationEntry(config, locationCode, date) {
 // Staff can STOP online intake; only an explicit "active": false JSON entry
 // (owner, via git) reopens while a stop flag exists. Fail-open: if the flag
 // cannot be loaded, the static JSON alone decides.
-const INTAKE_STOP_NY_TZ = 'America/New_York';
 const intakeLocationNames = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
-let intakeStopState = {};
+let availabilityRefresh = 0;
 
-function intakeTodayNY() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: INTAKE_STOP_NY_TZ });
-}
-
-async function loadIntakeStops() {
+async function loadIntakeStops(date) {
+  if (!date) return {};
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
   try {
-    // Flags are day-keyed: ask for the date the customer actually picked
-    // (today or a future stop), not unconditionally today.
-    const wantDate = dateInput.value || intakeTodayNY();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4000);
-    const response = await fetch(`/.netlify/functions/intake-stop?date=${wantDate}`, {
+    const response = await fetch(`/.netlify/functions/intake-stop?date=${encodeURIComponent(date)}`, {
       cache: 'no-store',
       signal: controller.signal
     });
-    clearTimeout(timer);
     if (!response.ok) throw new Error(`Intake stop request failed: ${response.status}`);
     const data = await response.json();
-    intakeStopState = (data && data.stops) || {};
+    return data?.date === date ? (data.stops || {}) : {};
   } catch (error) {
-    intakeStopState = {};
+    return {};
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-function intakeStopBlock(locationCode, date) {
-  // intakeStopState always holds the flags for the requested date (see
-  // loadIntakeStops), so no date comparison is needed here — just no
-  // blocking before a date is picked.
-  if (!locationCode || !date) return null;
-  const entry = intakeStopState[locationCode];
+function intakeStopBlock(stops, locationCode) {
+  const entry = stops[locationCode];
   if (!entry || entry.stopped !== true) return null;
   return {
     active: true,
@@ -993,7 +983,7 @@ function intakeStopBlock(locationCode, date) {
   };
 }
 
-function refreshReservationAvailability() {
+async function refreshReservationAvailability() {
   // Recompute "today" on every refresh: on a page left open past midnight
   // the min date and the flag lookup would otherwise stay on yesterday.
   // A date picked before midnight is now in the past, so clear it rather
@@ -1001,7 +991,12 @@ function refreshReservationAvailability() {
   const now = new Date();
   dateInput.min = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   if (dateInput.value && dateInput.value < dateInput.min) dateInput.value = '';
-  loadIntakeStops().finally(updateReservationAvailability);
+  const date = dateInput.value;
+  const refresh = ++availabilityRefresh;
+  const stops = await loadIntakeStops(date);
+  if (refresh === availabilityRefresh && date === dateInput.value) {
+    updateReservationAvailability(stops);
+  }
 }
 
 function setReservationFieldsDisabled(disabled) {
@@ -1047,7 +1042,7 @@ function isFullDayReservationBlock(block) {
   return Boolean(block && (block.allDay === true || !Array.isArray(block.blockedRanges)));
 }
 
-function updateReservationAvailability() {
+function updateReservationAvailability(stops) {
   const notice = document.getElementById('availabilityNotice');
   const timeSelect = document.getElementById('resTime');
   const submitButton = document.querySelector('.btn-reserve');
@@ -1072,7 +1067,7 @@ function updateReservationAvailability() {
   // A staff stop means no online bookings at all today, so the flag is
   // checked first: a partial static block (e.g. dinner-only) must not leave
   // the rest of the day bookable once staff stopped intake.
-  const block = (!ownerReopened ? intakeStopBlock(currentLocationCode, dateInput.value) : null)
+  const block = (!ownerReopened ? intakeStopBlock(stops, currentLocationCode) : null)
     || getReservationBlock(reservationAvailability, currentLocationCode, dateInput.value);
   const fullDayBlock = isFullDayReservationBlock(block);
   const selectedTimeWasBlocked = Boolean(timeSelect.value && isReservationTimeBlocked(block, timeSelect.value));
@@ -1188,15 +1183,16 @@ document.getElementById('resForm').addEventListener('submit', async function(e) 
   // anything changed, abort and let the user tap Confirm again deliberately —
   // posting to a just-switched location would book the wrong thing.
   const submitKey = currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value;
-  await loadIntakeStops();
+  availabilityRefresh++;
+  const stops = await loadIntakeStops(dateInput.value);
   if (currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value !== submitKey) {
     delete form.dataset.submitting;
-    updateReservationAvailability();
+    refreshReservationAvailability();
     return;
   }
   // updateReservationAvailability sets the button's disabled state itself
   // (disabled when the date is blocked), so don't touch it on this path.
-  if (!updateReservationAvailability()) { delete form.dataset.submitting; return; }
+  if (!updateReservationAvailability(stops)) { delete form.dataset.submitting; return; }
   const required = ['firstName','lastName','email','phone','resDate','resTime','partySize'];
   let valid = true;
   required.forEach(id => {
