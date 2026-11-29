@@ -939,7 +939,7 @@ function getReservationBlock(config, locationCode, date) {
 
 // Raw JSON entry for a date/location (unlike getReservationBlock, this also
 // returns entries with active:false so an explicit owner reopen can be told
-// apart from "no entry"). Used by the one-way intake-stop latch below.
+// apart from "no entry"). Used to apply an owner reopening override.
 function rawReservationEntry(config, locationCode, date) {
   if (!config || config.enabled !== true || !date) return null;
   const location = config.locations && config.locations[locationCode];
@@ -947,9 +947,8 @@ function rawReservationEntry(config, locationCode, date) {
   return location.blockedDates[date] || null;
 }
 
-// One-way intake stop (set from the reservations board, any date today+).
-// Staff can STOP online intake; only an explicit "active": false JSON entry
-// (owner, via git) reopens while a stop flag exists. Fail-open: if the flag
+// Staff can pause or reopen online intake for the selected date. An
+// explicit "active": false JSON entry overrides a staff pause. If the flag
 // cannot be loaded, the static JSON alone decides.
 const intakeLocationNames = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
 let availabilityRefresh = 0;
@@ -1064,7 +1063,7 @@ function updateReservationAvailability(stops) {
   setReservationFieldsDisabled(false);
   const staticEntry = rawReservationEntry(reservationAvailability, currentLocationCode, dateInput.value);
   const ownerReopened = Boolean(staticEntry && staticEntry.active === false);
-  // A staff stop means no online bookings at all today, so the flag is
+  // A staff stop means no online bookings for the selected date, so the flag is
   // checked first: a partial static block (e.g. dinner-only) must not leave
   // the rest of the day bookable once staff stopped intake.
   const block = (!ownerReopened ? intakeStopBlock(stops, currentLocationCode) : null)

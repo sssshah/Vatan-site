@@ -1,17 +1,10 @@
-// Intake stop backend (one-way latch for online reservations).
-//
-// Staff on the reservations board can STOP online intake for a location for
-// TODAY ONLY. There is deliberately NO reopen path here: reopening is done
-// by the owner via reservation-availability.json (an explicit
-// "active": false entry for that date/location overrides this latch —
-// see reservations.html). Day-keyed, so every day starts clean.
+// Staff online booking availability, keyed by location and Eastern date.
 //
 //   GET  ?date=YYYY-MM-DD (optional, defaults to today in America/New_York)
 //        -> { date, stops: { JC: { stopped, at }, ... } } (no PII)
-//   POST { location: "Edison"|"EDI"|..., date? }
-//        -> records { stopped: true, at } for that location for that date.
-//        Today or any future date is accepted; past dates are rejected.
-//        Any reopen/clear action is rejected with 400.
+//   POST { action: "stop-intake"|"reopen-intake", location, date? }
+//        -> saves the requested state for today or a future date.
+// An owner override in reservation-availability.json takes precedence in the UI.
 //
 // Requires NETLIFY_ACCESS_TOKEN (same env var the reservations-board
 // function already uses). No new secrets.
@@ -59,20 +52,17 @@ function stopStore(token) {
 }
 
 async function loadStops(date, token) {
-  try {
-    const store = stopStore(token);
-    const entries = await Promise.all(
-      STOP_CODES.map(async (code) => [code, await store.get(stopKey(date, code), { type: 'json' })])
-    );
-    const stops = {};
-    for (const [code, entry] of entries) {
-      if (entry && entry.stopped === true) stops[code] = entry;
-    }
-    return stops;
-  } catch (err) {
-    console.error(`[IntakeStop] stop read failed: ${err.message}`);
-    return {};
+  const store = stopStore(token);
+  const entries = await Promise.all(
+    STOP_CODES.map(async (code) => [
+      code, await store.get(stopKey(date, code), { type: 'json', consistency: 'strong' })
+    ])
+  );
+  const stops = {};
+  for (const [code, entry] of entries) {
+    if (entry && entry.stopped === true) stops[code] = entry;
   }
+  return stops;
 }
 
 exports.handler = async (event) => {
@@ -93,8 +83,8 @@ exports.handler = async (event) => {
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Invalid request' }) };
     }
-    // One-way latch: any reopen/clear action is explicitly unsupported.
-    if (body.action !== undefined && body.action !== 'stop-intake') {
+    const action = body.action === undefined ? 'stop-intake' : body.action;
+    if (action !== 'stop-intake' && action !== 'reopen-intake') {
       return { statusCode: 400, body: JSON.stringify({ error: 'Unsupported action' }) };
     }
     // Location must be a plain string: array coercion (["EDI"] -> "EDI")
@@ -103,13 +93,10 @@ exports.handler = async (event) => {
       return { statusCode: 400, body: JSON.stringify({ error: 'Unknown location' }) };
     }
     const code = LOCATION_CODES[body.location.trim().toLowerCase()];
-    if (!code) {
+    if (!STOP_CODES.includes(code)) {
       return { statusCode: 400, body: JSON.stringify({ error: 'Unknown location' }) };
     }
-    // An explicit date must be a valid YYYY-MM-DD string AND today; only an
-    // absent date defaults to today (an impossible date like Nov 31 must not
-    // silently stop today). Non-string dates (arrays, numbers) are rejected —
-    // validDateParam assumes a string and would throw on .split().
+    // Validate explicit dates before deciding whether they can be changed.
     let date;
     if (body.date === undefined || body.date === null || body.date === '') {
       date = todayInNY();
@@ -122,18 +109,17 @@ exports.handler = async (event) => {
       }
     }
     if (date < todayInNY()) {
-      return { statusCode: 400, body: JSON.stringify({ error: 'Cannot stop a past date' }) };
+      return { statusCode: 400, body: JSON.stringify({ error: 'Cannot change a past date' }) };
     }
     try {
-      const entry = { stopped: true, at: new Date().toISOString() };
-      // Single blind write to this location's own key: no read-modify-write,
-      // so concurrent stops for different locations cannot clobber each other.
+      const entry = { stopped: action === 'stop-intake', at: new Date().toISOString() };
+      // Each location/date has its own key. A repeated action sets the same
+      // state, and simultaneous changes at different locations stay separate.
       await stopStore(token).setJSON(stopKey(date, code), entry);
-      const stops = await loadStops(date, token);
       return {
         statusCode: 200,
         headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-        body: JSON.stringify({ ok: true, date, stops }),
+        body: JSON.stringify({ ok: true, date, location: code, ...entry }),
       };
     } catch (err) {
       console.error(`[IntakeStop] stop write failed: ${err.message}`);
@@ -155,7 +141,13 @@ exports.handler = async (event) => {
       return { statusCode: 400, body: JSON.stringify({ error: 'Invalid date' }) };
     }
   }
-  const stops = await loadStops(date, token);
+  let stops;
+  try {
+    stops = await loadStops(date, token);
+  } catch (err) {
+    console.error(`[IntakeStop] stop read failed: ${err.message}`);
+    return { statusCode: 502, body: JSON.stringify({ error: 'Failed to load stop state' }) };
+  }
   return {
     statusCode: 200,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },

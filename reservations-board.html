@@ -71,6 +71,7 @@ header{
 
 .board-toolbar{
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
   gap:1rem;
@@ -96,7 +97,7 @@ header{
 .stop-btn:hover{background:rgba(224,82,82,0.15);}
 .stop-btn:disabled{opacity:0.5;cursor:wait;}
 .stop-btn[hidden],.stop-state[hidden]{display:none;}
-.stop-state{font-size:0.72rem;font-weight:700;letter-spacing:0.04em;color:#F08080;white-space:nowrap;}
+.stop-state{font-size:0.72rem;font-weight:700;letter-spacing:0.04em;color:#F08080;}
 .stop-state.open{color:var(--gold-light);}
 .coverage-note{display:none;font-size:0.72rem;letter-spacing:0.04em;color:rgba(253,246,233,0.55);padding:0.5rem 0.2rem 0;}
 .coverage-note.show{display:block;}
@@ -236,7 +237,7 @@ footer{
 
 @media (max-width:900px){
   .sort-note{display:none;}
-  .board-toolbar{overflow-x:auto;scrollbar-width:thin;}
+  .board-toolbar{justify-content:flex-start;}
   .row-time{font-size:1.2rem;}
   .row-name{font-size:1.3rem;}
   .row-party{font-size:1rem;}
@@ -257,8 +258,6 @@ footer{
   .location-filters{gap:0.3rem;}
   .filter-label{display:none;}
   .filter-btn{min-width:2.45rem;padding:0.34rem 0.55rem;font-size:0.62rem;}
-  .sort-note{display:none;}
-  .board-toolbar{overflow-x:auto;scrollbar-width:thin;}
   .quick-add-btn{padding:0.38rem 0.65rem;font-size:0.64rem;}
   .quick-add-btn .label{display:none;}
   .stop-btn{padding:0.38rem 0.65rem;font-size:0.64rem;}
@@ -329,8 +328,8 @@ footer{
     <label class="date-label" for="boardDate">Date</label>
     <input type="date" id="boardDate">
   </div>
-  <button class="quick-add-btn" id="quickAddButton" type="button"><span class="plus">+</span><span class="label">Add Reservation</span></button>
-  <button class="stop-btn" id="intakeStopButton" type="button" hidden>⛔ Stop online bookings today</button>
+  <button class="quick-add-btn" id="quickAddButton" type="button" aria-label="Add Reservation"><span class="plus">+</span><span class="label">Add Reservation</span></button>
+  <button class="stop-btn" id="intakeStopButton" type="button" hidden>Pause online bookings</button>
   <span class="stop-state" id="intakeStopState" hidden aria-live="polite"></span>
   <span class="sort-note">↑ Earliest time first</span>
 </nav>
@@ -707,97 +706,112 @@ boardDateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? request
 let followsToday = !boardDateInput.value;
 if (followsToday) boardDateInput.value = nyToday();
 
-// One-way intake stop: staff can STOP online bookings for the viewed
-// location for today or a future date. No reopen control exists here —
-// reopening is done by the owner via reservation-availability.json.
-// Quick Add (staff/phone) is intentionally not gated by this flag.
+// Online booking controls are separate from reservations and Quick Add.
 const intakeStopButton = document.getElementById('intakeStopButton');
 const intakeStopStateEl = document.getElementById('intakeStopState');
 const INTAKE_LOC_CODES = { jc: 'JC', ew: 'EW', edi: 'EDI', ed: 'EDI' };
 const INTAKE_LOC_NAMES = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
-
-function intakeTargetCode() {
-  return INTAKE_LOC_CODES[loc] || null;
-}
+let intakeRead = 0;
+let intakeStateDate;
+let intakeAction;
 
 async function loadIntakeStopState() {
-  const code = intakeTargetCode();
+  const code = INTAKE_LOC_CODES[activeLoc];
   const viewing = viewedDateKey();
-  // Stops exist for today and future dates only (the function rejects past
-  // dates). Past views get neither the button nor a status.
-  if (!code || viewing < nyToday()) {
+  const read = ++intakeRead;
+  if (intakeStateDate !== viewing || !code || viewing < nyToday()) {
     intakeStopButton.hidden = true;
     intakeStopStateEl.hidden = true;
-    intakeStopStateEl.textContent = '';
+    intakeAction = null;
+    intakeStateDate = viewing;
+  }
+  if (!code || viewing < nyToday()) return;
+
+  let flag;
+  let ownerEntry;
+  try {
+    const [statusResponse, configResponse] = await Promise.all([
+      fetch(`/.netlify/functions/intake-stop?date=${encodeURIComponent(viewing)}`, { cache: 'no-store' }),
+      fetch('/reservation-availability.json', { cache: 'no-store' }),
+    ]);
+    if (!statusResponse.ok || !configResponse.ok) throw new Error('Availability request failed');
+    const [status, config] = await Promise.all([statusResponse.json(), configResponse.json()]);
+    if (status?.date !== viewing || !config?.locations) throw new Error('Invalid availability response');
+    flag = status.stops?.[code];
+    const location = config.enabled === true && config.locations[code];
+    ownerEntry = location?.enabled === true ? location.blockedDates?.[viewing] : null;
+  } catch (error) {
+    if (read !== intakeRead || viewing !== viewedDateKey()) return;
+    intakeAction = null;
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.classList.remove('open');
+    intakeStopStateEl.textContent = 'Could not check online bookings. Retrying on refresh.';
+    intakeStopStateEl.hidden = false;
     return;
   }
-  let stops = {};
-  try {
-    const res = await fetch(`/.netlify/functions/intake-stop?date=${viewing}`, { cache: 'no-store' });
-    if (res.ok) stops = ((await res.json()).stops) || {};
-  } catch (err) {
-    stops = {};
+  if (read !== intakeRead || viewing !== viewedDateKey()) return;
+
+  const paused = flag?.stopped === true;
+  const ownerOverride = ownerEntry?.active === false;
+  const ownerBlock = ownerEntry?.active === true;
+  const ownerClosedAllDay = ownerBlock &&
+    (ownerEntry.allDay === true || !Array.isArray(ownerEntry.blockedRanges));
+
+  intakeAction = ownerOverride || (ownerClosedAllDay && !paused)
+    ? null
+    : (paused ? 'reopen-intake' : 'stop-intake');
+  intakeStopButton.hidden = !intakeAction;
+  intakeStopButton.textContent = paused ? 'Reopen online bookings' : 'Pause online bookings';
+
+  let message = '';
+  if (ownerOverride) {
+    message = 'Bookings open — owner override.';
+  } else if (paused) {
+    const time = new Date(flag.at);
+    const when = Number.isNaN(time.getTime()) ? '' : time.toLocaleTimeString('en-US', {
+      timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'
+    });
+    message = when ? `Online bookings paused at ${when}.` : 'Online bookings paused.';
+  } else if (ownerClosedAllDay) {
+    message = 'Online bookings closed — owner setting.';
+  } else if (ownerBlock && ownerEntry.blockedRanges.length) {
+    message = 'Some times are unavailable — owner setting.';
   }
-  const flag = stops[code];
-  // The owner can reopen over a stop flag with an explicit "active": false
-  // JSON entry (the public form honors that). The board must reflect reality:
-  // a flag plus an owner reopen means bookings are actually open.
-  let ownerReopened = false;
-  try {
-    const jr = await fetch('/reservation-availability.json', { cache: 'no-store' });
-    if (jr.ok) {
-      const cfg = await jr.json();
-      const lloc = cfg && cfg.enabled === true && cfg.locations && cfg.locations[code];
-      const ent = lloc && lloc.enabled === true && lloc.blockedDates && lloc.blockedDates[viewing];
-      ownerReopened = Boolean(ent && ent.active === false);
-    }
-  } catch (err) {}
-  if (viewing !== viewedDateKey()) return;
-  if (flag && flag.stopped === true) {
-    intakeStopButton.hidden = true;
-    intakeStopStateEl.hidden = false;
-    if (ownerReopened) {
-      intakeStopStateEl.classList.add('open');
-      intakeStopStateEl.textContent = 'Bookings open — owner override.';
-    } else {
-      intakeStopStateEl.classList.remove('open');
-      let when = '';
-      try {
-        when = new Date(flag.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-      } catch (err) {}
-      intakeStopStateEl.textContent = `⛔ Bookings stopped${when ? ` at ${when}` : ''}.`;
-    }
-  } else {
-    intakeStopButton.hidden = false;
-    intakeStopStateEl.hidden = true;
-    intakeStopStateEl.textContent = '';
-    intakeStopButton.textContent = `⛔ Stop bookings`;
-  }
+  intakeStopStateEl.classList.toggle('open', ownerOverride);
+  intakeStopStateEl.textContent = message;
+  intakeStopStateEl.hidden = !message;
 }
 
 intakeStopButton.addEventListener('click', async () => {
-  const code = intakeTargetCode();
-  if (!code || intakeStopButton.disabled) return;
-  const label = INTAKE_LOC_NAMES[code] || code;
+  const code = INTAKE_LOC_CODES[activeLoc];
   const viewing = viewedDateKey();
-  const whenLabel = viewing === nyToday() ? 'TODAY' : prettyDate(viewing);
-  const confirmed = confirm(
-    `Stop ONLINE reservations for ${label} on ${whenLabel}?\n\nGuests will see "temporarily unavailable" and be routed to call. Phone/staff entries still work. This cannot be undone from here — only the site owner can reopen.`
-  );
-  if (!confirmed) return;
+  const action = intakeAction;
+  if (!code || !action || intakeStopButton.disabled || viewing !== intakeStateDate || viewing < nyToday()) return;
+
+  const label = INTAKE_LOC_NAMES[code];
+  const dateLabel = prettyDate(viewing) + ', ' + viewing.slice(0, 4);
+  const pause = action === 'stop-intake';
+  const verb = pause ? 'Pause' : 'Reopen';
+  const detail = pause
+    ? 'Existing reservations and staff Quick Add will still work.'
+    : 'Owner-configured closures and blocked times still apply.';
+  if (!confirm(`${verb} online bookings for ${label} on ${dateLabel}?\n\n${detail}`)) return;
+
   intakeStopButton.disabled = true;
+  intakeRead++;
   try {
-    const res = await fetch('/.netlify/functions/intake-stop', {
+    const response = await fetch('/.netlify/functions/intake-stop', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'stop-intake', location: code, date: viewing })
+      body: JSON.stringify({ action, location: code, date: viewing })
     });
-    if (!res.ok) throw new Error(`stop failed (${res.status})`);
-  } catch (err) {
-    alert('Could not stop online bookings. Check the connection and try again.');
+    if (!response.ok) throw new Error(`Availability update failed (${response.status})`);
+  } catch (error) {
+    alert(`Could not ${verb.toLowerCase()} online bookings. Check the connection and try again.`);
+  } finally {
+    await loadIntakeStopState();
+    intakeStopButton.disabled = false;
   }
-  intakeStopButton.disabled = false;
-  loadIntakeStopState();
 });
 
 function nyToday() {
