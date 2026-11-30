@@ -71,6 +71,7 @@ header{
 
 .board-toolbar{
   display:flex;
+  flex-wrap:wrap;
   align-items:center;
   justify-content:space-between;
   gap:1rem;
@@ -92,6 +93,12 @@ header{
 .quick-add-btn{display:inline-flex;align-items:center;justify-content:center;gap:0.35rem;border:1px solid var(--gold);border-radius:999px;background:var(--gold);color:var(--dark);padding:0.42rem 0.9rem;font-family:'DM Sans',sans-serif;font-size:0.72rem;font-weight:700;letter-spacing:0.04em;cursor:pointer;white-space:nowrap;}
 .quick-add-btn:hover{background:var(--gold-light);}
 .quick-add-btn .plus{font-size:1.05rem;line-height:0.8;}
+.stop-btn{display:inline-flex;align-items:center;gap:0.35rem;border:1px solid #E05252;border-radius:999px;background:transparent;color:#F08080;padding:0.42rem 0.9rem;font-family:'DM Sans',sans-serif;font-size:0.72rem;font-weight:700;letter-spacing:0.04em;cursor:pointer;white-space:nowrap;}
+.stop-btn:hover{background:rgba(224,82,82,0.15);}
+.stop-btn:disabled{opacity:0.5;cursor:wait;}
+.stop-btn[hidden],.stop-state[hidden]{display:none;}
+.stop-state{font-size:0.72rem;font-weight:700;letter-spacing:0.04em;color:#F08080;}
+.stop-state.open{color:var(--gold-light);}
 .coverage-note{display:none;font-size:0.72rem;letter-spacing:0.04em;color:rgba(253,246,233,0.55);padding:0.5rem 0.2rem 0;}
 .coverage-note.show{display:block;}
 .dismissed-bar{display:none;width:100%;margin-top:0.8rem;padding:0.7rem 1.2rem;border:1px dashed rgba(212,168,83,0.4);border-radius:10px;background:transparent;color:var(--gold-light);font-family:'DM Sans',sans-serif;font-size:0.82rem;font-weight:600;cursor:pointer;}
@@ -112,6 +119,12 @@ main{flex:1;min-height:0;overflow:hidden;padding:1.5rem 2.5rem 2rem;display:flex
   flex-direction:column;
 }
 
+/* The Done column holds only checkboxes (which carry their own aria-labels),
+   so its header text is rendered transparent — at 2.4rem/28px wide it would
+   otherwise overflow into the Time header ("DONETIME"). The text stays in
+   normal flow (unlike a clipped/moved element) so the remaining headers
+   keep aligning with their columns. Screen readers still announce "Done". */
+.board-cols .col-done{color:transparent;user-select:none;}
 .board-cols{
   display:grid;
   grid-template-columns:2.4rem 0.9fr 0.8fr 2fr 0.8fr 2.4rem;
@@ -223,6 +236,8 @@ footer{
 .quick-toast.show{opacity:1;transform:translate(-50%,0);}
 
 @media (max-width:900px){
+  .sort-note{display:none;}
+  .board-toolbar{justify-content:flex-start;}
   .row-time{font-size:1.2rem;}
   .row-name{font-size:1.3rem;}
   .row-party{font-size:1rem;}
@@ -243,9 +258,10 @@ footer{
   .location-filters{gap:0.3rem;}
   .filter-label{display:none;}
   .filter-btn{min-width:2.45rem;padding:0.34rem 0.55rem;font-size:0.62rem;}
-  .sort-note{font-size:0.52rem;letter-spacing:0.05em;}
   .quick-add-btn{padding:0.38rem 0.65rem;font-size:0.64rem;}
   .quick-add-btn .label{display:none;}
+  .stop-btn{padding:0.38rem 0.65rem;font-size:0.64rem;}
+  .stop-state{font-size:0.64rem;}
   main{padding:1rem 0.75rem 1.25rem;}
   .board-cols,.board-row{
     grid-template-columns:28px 54px 48px minmax(70px,1fr) 44px 28px;
@@ -265,6 +281,22 @@ footer{
 @media (max-width:520px){
   .quick-grid{grid-template-columns:1fr;}
   .quick-field.full{grid-column:auto;}
+}
+/* Narrow phones (≈430px and below, including 390px models): the standard
+   600px row grid still overflows, pushing the dismiss control out of view
+   and clipping the LOCATION header. Tighten fixed columns, gaps, padding,
+   and header type so the full row fits without sideways scroll. */
+@media (max-width:430px){
+  .board-cols,.board-row{
+    grid-template-columns:26px 48px 44px minmax(60px,1fr) 40px 26px;
+    column-gap:0.4rem;
+    padding-left:0.5rem;
+    padding-right:0.5rem;
+  }
+  .row-time{font-size:0.9rem;}
+  .row-location{font-size:0.6rem;}
+  .row-party{font-size:0.72rem;overflow:hidden;text-overflow:ellipsis;}
+  .board-cols{font-size:0.5rem;letter-spacing:0.04em;}
 }
 </style>
 </head>
@@ -296,7 +328,9 @@ footer{
     <label class="date-label" for="boardDate">Date</label>
     <input type="date" id="boardDate">
   </div>
-  <button class="quick-add-btn" id="quickAddButton" type="button"><span class="plus">+</span><span class="label">Add Reservation</span></button>
+  <button class="quick-add-btn" id="quickAddButton" type="button" aria-label="Add Reservation"><span class="plus">+</span><span class="label">Add Reservation</span></button>
+  <button class="stop-btn" id="intakeStopButton" type="button" hidden>Pause online bookings</button>
+  <span class="stop-state" id="intakeStopState" hidden aria-live="polite"></span>
   <span class="sort-note">↑ Earliest time first</span>
 </nav>
 
@@ -306,7 +340,7 @@ footer{
 
   <div id="boardWrap">
     <div class="board-cols">
-      <span>Done</span>
+      <span class="col-done">Done</span>
       <span>Time</span>
       <span>Location</span>
       <span>Name</span>
@@ -406,7 +440,7 @@ document.querySelectorAll('.filter-btn').forEach((button) => {
   if (isActive) button.setAttribute('aria-current', 'page');
   button.addEventListener('click', (event) => {
     localStorage.setItem(boardLocationKey, button.dataset.loc);
-    if (boardDateInput.value && boardDateInput.value !== nyToday()) {
+    if (!followsToday) {
       event.preventDefault();
       const url = new URL(button.href, location.origin);
       url.searchParams.set('date', boardDateInput.value);
@@ -576,8 +610,8 @@ async function loadQuickAvailability() {
 
 async function loadBoard() {
   const errorBanner = document.getElementById('errorBanner');
+  const viewing = viewedDateKey();
   try {
-    const viewing = viewedDateKey();
     if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) {
       const localRows = JSON.parse(localStorage.getItem('vatan-local-staff-reservations') || '[]')
         .filter((row) => row.date === viewing)
@@ -589,10 +623,11 @@ async function loadBoard() {
     const res = await fetch(`/.netlify/functions/reservations-board?loc=${encodeURIComponent(loc)}&date=${encodeURIComponent(viewing)}`, { cache: 'no-store' });
     if (!res.ok) throw new Error('bad response');
     const data = await res.json();
+    if (viewing !== viewedDateKey()) return;
     errorBanner.classList.remove('show');
     renderBoard(data.reservations || [], data.date || viewing);
   } catch (err) {
-    errorBanner.classList.add('show');
+    if (viewing === viewedDateKey()) errorBanner.classList.add('show');
   }
 }
 
@@ -666,6 +701,118 @@ function escapeHtml(str) {
 }
 
 const boardDateInput = document.getElementById('boardDate');
+const requestedDate = new URLSearchParams(location.search).get('date');
+boardDateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '') ? requestedDate : '';
+let followsToday = !boardDateInput.value;
+if (followsToday) boardDateInput.value = nyToday();
+
+// Online booking controls are separate from reservations and Quick Add.
+const intakeStopButton = document.getElementById('intakeStopButton');
+const intakeStopStateEl = document.getElementById('intakeStopState');
+const INTAKE_LOC_CODES = { jc: 'JC', ew: 'EW', edi: 'EDI', ed: 'EDI' };
+const INTAKE_LOC_NAMES = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
+let intakeRead = 0;
+let intakeStateDate;
+let intakeAction;
+
+async function loadIntakeStopState() {
+  const code = INTAKE_LOC_CODES[activeLoc];
+  const viewing = viewedDateKey();
+  const read = ++intakeRead;
+  if (intakeStateDate !== viewing || !code || viewing < nyToday()) {
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.hidden = true;
+    intakeAction = null;
+    intakeStateDate = viewing;
+  }
+  if (!code || viewing < nyToday()) return;
+
+  let flag;
+  let ownerEntry;
+  try {
+    const [statusResponse, configResponse] = await Promise.all([
+      fetch(`/.netlify/functions/intake-stop?date=${encodeURIComponent(viewing)}`, { cache: 'no-store' }),
+      fetch('/reservation-availability.json', { cache: 'no-store' }),
+    ]);
+    if (!statusResponse.ok || !configResponse.ok) throw new Error('Availability request failed');
+    const [status, config] = await Promise.all([statusResponse.json(), configResponse.json()]);
+    if (status?.date !== viewing || !config?.locations) throw new Error('Invalid availability response');
+    flag = status.stops?.[code];
+    const location = config.enabled === true && config.locations[code];
+    ownerEntry = location?.enabled === true ? location.blockedDates?.[viewing] : null;
+  } catch (error) {
+    if (read !== intakeRead || viewing !== viewedDateKey()) return;
+    intakeAction = null;
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.classList.remove('open');
+    intakeStopStateEl.textContent = 'Could not check online bookings. Retrying on refresh.';
+    intakeStopStateEl.hidden = false;
+    return;
+  }
+  if (read !== intakeRead || viewing !== viewedDateKey()) return;
+
+  const paused = flag?.stopped === true;
+  const ownerOverride = ownerEntry?.active === false;
+  const ownerBlock = ownerEntry?.active === true;
+  const ownerClosedAllDay = ownerBlock &&
+    (ownerEntry.allDay === true || !Array.isArray(ownerEntry.blockedRanges));
+
+  intakeAction = ownerOverride || (ownerClosedAllDay && !paused)
+    ? null
+    : (paused ? 'reopen-intake' : 'stop-intake');
+  intakeStopButton.hidden = !intakeAction;
+  intakeStopButton.textContent = paused ? 'Reopen online bookings' : 'Pause online bookings';
+
+  let message = '';
+  if (ownerOverride) {
+    message = 'Bookings open — owner override.';
+  } else if (paused) {
+    const time = new Date(flag.at);
+    const when = Number.isNaN(time.getTime()) ? '' : time.toLocaleTimeString('en-US', {
+      timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit'
+    });
+    message = when ? `Online bookings paused at ${when}.` : 'Online bookings paused.';
+  } else if (ownerClosedAllDay) {
+    message = 'Online bookings closed — owner setting.';
+  } else if (ownerBlock && ownerEntry.blockedRanges.length) {
+    message = 'Some times are unavailable — owner setting.';
+  }
+  intakeStopStateEl.classList.toggle('open', ownerOverride);
+  intakeStopStateEl.textContent = message;
+  intakeStopStateEl.hidden = !message;
+}
+
+intakeStopButton.addEventListener('click', async () => {
+  const code = INTAKE_LOC_CODES[activeLoc];
+  const viewing = viewedDateKey();
+  const action = intakeAction;
+  if (!code || !action || intakeStopButton.disabled || viewing !== intakeStateDate || viewing < nyToday()) return;
+
+  const label = INTAKE_LOC_NAMES[code];
+  const dateLabel = prettyDate(viewing) + ', ' + viewing.slice(0, 4);
+  const pause = action === 'stop-intake';
+  const verb = pause ? 'Pause' : 'Reopen';
+  const detail = pause
+    ? 'Existing reservations and staff Quick Add will still work.'
+    : 'Owner-configured closures and blocked times still apply.';
+  if (!confirm(`${verb} online bookings for ${label} on ${dateLabel}?\n\n${detail}`)) return;
+
+  intakeStopButton.disabled = true;
+  intakeRead++;
+  try {
+    const response = await fetch('/.netlify/functions/intake-stop', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, location: code, date: viewing })
+    });
+    if (!response.ok) throw new Error(`Availability update failed (${response.status})`);
+  } catch (error) {
+    alert(`Could not ${verb.toLowerCase()} online bookings. Check the connection and try again.`);
+  } finally {
+    await loadIntakeStopState();
+    intakeStopButton.disabled = false;
+  }
+});
 
 function nyToday() {
   return new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
@@ -680,26 +827,32 @@ function viewedDateKey() {
   return boardDateInput.value || nyToday();
 }
 
-(function initBoardDate() {
-  const q = new URLSearchParams(location.search).get('date');
-  boardDateInput.value = (q && /^\d{4}-\d{2}-\d{2}$/.test(q)) ? q : nyToday();
-})();
-
 function syncDateParam() {
   const url = new URL(location.href);
-  const viewing = viewedDateKey();
-  if (viewing === nyToday()) {
+  if (followsToday) {
     url.searchParams.delete('date');
   } else {
-    url.searchParams.set('date', viewing);
+    url.searchParams.set('date', viewedDateKey());
   }
-  history.replaceState(null, '', `${url.pathname}?${url.searchParams.toString()}`);
+  history.replaceState(null, '', `${url.pathname}${url.search}`);
+}
+
+function refreshBoard() {
+  const today = nyToday();
+  if (followsToday && boardDateInput.value !== today) {
+    boardDateInput.value = today;
+    renderBoard([], today);
+    intakeStopButton.hidden = true;
+    intakeStopStateEl.hidden = true;
+  }
+  loadBoard();
+  loadIntakeStopState();
 }
 
 boardDateInput.addEventListener('change', () => {
-  if (!boardDateInput.value) boardDateInput.value = nyToday();
+  followsToday = viewedDateKey() === nyToday();
   syncDateParam();
-  loadBoard();
+  refreshBoard();
 });
 
 async function postMark(id, patch) {
@@ -873,8 +1026,11 @@ quickForm.addEventListener('submit', async (event) => {
   }
 });
 
-loadBoard();
-setInterval(loadBoard, 300000); // 5 minutes
+refreshBoard();
+setInterval(refreshBoard, 300000); // 5 minutes
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshBoard();
+});
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

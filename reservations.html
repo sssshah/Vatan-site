@@ -187,6 +187,11 @@ nav.scrolled{box-shadow:0 4px 24px rgba(0,0,0,0.3);}
 /* FORM SIDE */
 .res-form-wrap{
   position:sticky;top:90px;
+  /* The info panels use a transform-based reveal animation, which gives them
+     a permanent stacking context that can paint over (and swallow taps for)
+     the sticky form/success card at some scroll positions. Keep the card —
+     and both Confirm buttons — above them. */
+  z-index:1;
 }
 
 .form-card{
@@ -932,9 +937,81 @@ function getReservationBlock(config, locationCode, date) {
   return block && block.active === true ? block : null;
 }
 
+// Raw JSON entry for a date/location (unlike getReservationBlock, this also
+// returns entries with active:false so an explicit owner reopen can be told
+// apart from "no entry"). Used to apply an owner reopening override.
+function rawReservationEntry(config, locationCode, date) {
+  if (!config || config.enabled !== true || !date) return null;
+  const location = config.locations && config.locations[locationCode];
+  if (!location || location.enabled !== true || !location.blockedDates) return null;
+  return location.blockedDates[date] || null;
+}
+
+// Staff can pause or reopen online intake for the selected date. An
+// explicit "active": false JSON entry overrides a staff pause. If the flag
+// cannot be loaded, the static JSON alone decides.
+const intakeLocationNames = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
+let availabilityRefresh = 0;
+
+async function loadIntakeStops(date) {
+  if (!date) return {};
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4000);
+  try {
+    const response = await fetch(`/.netlify/functions/intake-stop?date=${encodeURIComponent(date)}`, {
+      cache: 'no-store',
+      signal: controller.signal
+    });
+    if (!response.ok) throw new Error(`Intake stop request failed: ${response.status}`);
+    const data = await response.json();
+    return data?.date === date ? (data.stops || {}) : {};
+  } catch (error) {
+    return {};
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function intakeStopBlock(stops, locationCode) {
+  const entry = stops[locationCode];
+  if (!entry || entry.stopped !== true) return null;
+  return {
+    active: true,
+    allDay: true,
+    message: `Online reservations for ${intakeLocationNames[locationCode] || 'this location'} are temporarily unavailable for this date.`
+  };
+}
+
+async function refreshReservationAvailability() {
+  // Recompute "today" on every refresh: on a page left open past midnight
+  // the min date and the flag lookup would otherwise stay on yesterday.
+  // A date picked before midnight is now in the past, so clear it rather
+  // than let the form submit a stale day.
+  const now = new Date();
+  dateInput.min = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  if (dateInput.value && dateInput.value < dateInput.min) dateInput.value = '';
+  const date = dateInput.value;
+  const refresh = ++availabilityRefresh;
+  const stops = await loadIntakeStops(date);
+  if (refresh === availabilityRefresh && date === dateInput.value) {
+    updateReservationAvailability(stops);
+  }
+}
+
 function setReservationFieldsDisabled(disabled) {
   document.querySelectorAll('#resForm input:not([type="hidden"]):not([name="bot-field"]), #resForm select, #resForm textarea')
     .forEach(field => { field.disabled = disabled; });
+}
+
+// Availability messages come from reservation-availability.json (owner-edited,
+// but defense in depth costs nothing): escape them before injecting into the
+// notice's innerHTML so message text can never become markup or script.
+function escapeAvailabilityText(value) {
+  return String(value == null ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function reservationTimeToMinutes(time) {
@@ -964,7 +1041,7 @@ function isFullDayReservationBlock(block) {
   return Boolean(block && (block.allDay === true || !Array.isArray(block.blockedRanges)));
 }
 
-function updateReservationAvailability() {
+function updateReservationAvailability(stops) {
   const notice = document.getElementById('availabilityNotice');
   const timeSelect = document.getElementById('resTime');
   const submitButton = document.querySelector('.btn-reserve');
@@ -984,7 +1061,13 @@ function updateReservationAvailability() {
   }
 
   setReservationFieldsDisabled(false);
-  const block = getReservationBlock(reservationAvailability, currentLocationCode, dateInput.value);
+  const staticEntry = rawReservationEntry(reservationAvailability, currentLocationCode, dateInput.value);
+  const ownerReopened = Boolean(staticEntry && staticEntry.active === false);
+  // A staff stop means no online bookings for the selected date, so the flag is
+  // checked first: a partial static block (e.g. dinner-only) must not leave
+  // the rest of the day bookable once staff stopped intake.
+  const block = (!ownerReopened ? intakeStopBlock(stops, currentLocationCode) : null)
+    || getReservationBlock(reservationAvailability, currentLocationCode, dateInput.value);
   const fullDayBlock = isFullDayReservationBlock(block);
   const selectedTimeWasBlocked = Boolean(timeSelect.value && isReservationTimeBlocked(block, timeSelect.value));
 
@@ -1001,7 +1084,7 @@ function updateReservationAvailability() {
     timeSelect.disabled = true;
     submitButton.disabled = true;
     submitButton.textContent = 'Date unavailable';
-    notice.innerHTML = `${message} Please call the restaurant at <a href="${phone.href}">${phone.display}</a> for assistance, or choose another date.`;
+    notice.innerHTML = `${escapeAvailabilityText(message)} Please call the restaurant at <a href="${phone.href}">${phone.display}</a> for assistance, or choose another date.`;
     notice.classList.add('show');
     return false;
   }
@@ -1010,7 +1093,7 @@ function updateReservationAvailability() {
     const phone = reservationPhones[currentLocationCode];
     const ranges = block.blockedRanges
       .filter(range => range && range.start && range.end)
-      .map(range => `${range.start}–${range.end}`)
+      .map(range => `${escapeAvailabilityText(range.start)}–${escapeAvailabilityText(range.end)}`)
       .join(', ');
     if (selectedTimeWasBlocked) timeSelect.value = '';
     timeSelect.disabled = false;
@@ -1036,7 +1119,7 @@ function selectLoc(loc) {
   const locationNames = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
   currentLocationCode = locationNames[loc] ? loc : 'EDI';
   document.getElementById('selectedLocation').value = locationNames[currentLocationCode];
-  updateReservationAvailability();
+  refreshReservationAvailability();
 }
 
 const requestedLocation = new URLSearchParams(window.location.search).get('loc');
@@ -1044,7 +1127,10 @@ const initialLocation = requestedLocation && /^(jc|ew|edi|ed)$/i.test(requestedL
   ? (/^jc$/i.test(requestedLocation) ? 'JC' : /^ew$/i.test(requestedLocation) ? 'EW' : 'EDI')
   : 'EDI';
 selectLoc(initialLocation);
-dateInput.addEventListener('change', updateReservationAvailability);
+dateInput.addEventListener('change', refreshReservationAvailability);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshReservationAvailability();
+});
 
 async function loadReservationAvailability() {
   try {
@@ -1062,7 +1148,7 @@ async function loadReservationAvailability() {
     availabilityReady = false;
     availabilityLoadFailed = true;
   }
-  updateReservationAvailability();
+  refreshReservationAvailability();
 }
 
 loadReservationAvailability();
@@ -1079,9 +1165,33 @@ function notifyMailerLite(email, source) {
 }
 
 // Form submit
-document.getElementById('resForm').addEventListener('submit', function(e) {
+document.getElementById('resForm').addEventListener('submit', async function(e) {
   e.preventDefault();
-  if (!updateReservationAvailability()) return;
+  // Re-entry guard: a disabled button stops taps, but the form can still be
+  // resubmitted via Enter key or requestSubmit() while a request is in
+  // flight. One booking per form until this one settles.
+  if (this.dataset.submitting === 'true') return;
+  this.dataset.submitting = 'true';
+  const form = this;
+  const btn = this.querySelector('.btn-reserve');
+  // Disable upfront: the availability re-check below awaits the network, and
+  // a second tap during that window would otherwise send a duplicate booking.
+  btn.disabled = true;
+  // Snapshot what Confirm was tapped for: the availability check below awaits
+  // the network, and the location/date/time can be changed mid-flight. If
+  // anything changed, abort and let the user tap Confirm again deliberately —
+  // posting to a just-switched location would book the wrong thing.
+  const submitKey = currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value;
+  availabilityRefresh++;
+  const stops = await loadIntakeStops(dateInput.value);
+  if (currentLocationCode + '|' + dateInput.value + '|' + document.getElementById('resTime').value !== submitKey) {
+    delete form.dataset.submitting;
+    refreshReservationAvailability();
+    return;
+  }
+  // updateReservationAvailability sets the button's disabled state itself
+  // (disabled when the date is blocked), so don't touch it on this path.
+  if (!updateReservationAvailability(stops)) { delete form.dataset.submitting; return; }
   const required = ['firstName','lastName','email','phone','resDate','resTime','partySize'];
   let valid = true;
   required.forEach(id => {
@@ -1093,17 +1203,19 @@ document.getElementById('resForm').addEventListener('submit', function(e) {
       el.style.borderColor = '';
     }
   });
-  if (!valid) return;
+  if (!valid) { btn.disabled = false; delete form.dataset.submitting; return; }
 
-  const btn = this.querySelector('.btn-reserve');
-  btn.disabled = true;
   btn.innerHTML = 'Sending…';
   fetch('/', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams(new FormData(this)).toString()
   })
-  .then(() => {
+  .then(response => {
+    // fetch() resolves on HTTP errors (503, etc.) — only a 2xx means the
+    // booking was actually stored. Anything else is a failed booking.
+    if (!response || !response.ok) throw new Error(`booking failed (${response && response.status})`);
+    delete form.dataset.submitting;
     this.style.display = 'none';
     document.querySelector('.ot-section').style.display = 'none';
     document.getElementById('formSuccess').classList.add('show');
@@ -1120,12 +1232,14 @@ document.getElementById('resForm').addEventListener('submit', function(e) {
   })
   .catch(() => {
     btn.disabled = false;
+    delete form.dataset.submitting;
     btn.innerHTML = '✨ &nbsp; Confirm Reservation';
     document.getElementById('resFormError').style.display = 'block';
   });
 });
 
 function resetForm() {
+  delete document.getElementById('resForm').dataset.submitting;
   document.getElementById('resForm').reset();
   document.getElementById('resForm').style.display = '';
   document.getElementById('resFormError').style.display = 'none';
