@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-saturday-buffet-2026-12-05",
+    file:     "Edison_Saturday_Buffet_2026-12-05.webp",
+    day:      "Sat, Dec 5 · 11:30 AM–3 PM",
+    name:     "Unlimited Saturday Buffet",
+    desc:     "Live pani poori, aloo tikki chana chaat, paneer tufani, undhiyu, jalebi, mango rasmalai & more",
+    price:    "$22.99",
+    active:   Date.now() < Date.parse("2026-12-05T15:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_Saturday_Buffet_2026-12-05.webp",
+    locations: "Edison"
+  },
+  {
     id:       "edison-grand-inauguration-2026",
     file:     "Edison_Grand_Inauguration_2026.jpeg",
     day:      "Wednesday, November 4 · 12:00 PM",
