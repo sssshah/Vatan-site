@@ -48,6 +48,18 @@ const VATAN_PROMOS = [
     locations: "Edison"
   },
   {
+    id:       "edison-sunday-buffet-2026-12-13",
+    file:     "Edison_Sunday_Buffet_2026-12-13.jpg",
+    day:      "Sun, Dec 13 · 11:30 AM–3 PM",
+    name:     "Unlimited Buffet",
+    desc:     "Paneer tikka masala, dal bukhara, Punjabi kadhi pakora, undhiyu, live dosa, gajar halwa, ice cream & more",
+    price:    "$22.99",
+    active:   Date.now() < Date.parse("2026-12-13T15:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_Sunday_Buffet_2026-12-13.jpg",
+    locations: "Edison"
+  },
+  {
     id:       "edison-grand-inauguration-2026",
     file:     "Edison_Grand_Inauguration_2026.jpeg",
     day:      "Wednesday, November 4 · 12:00 PM",
