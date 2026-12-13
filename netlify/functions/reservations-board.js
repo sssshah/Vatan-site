@@ -38,7 +38,7 @@ function displayName(first, last) {
   const f = (first || '').trim();
   const l = (last || '').trim();
   if (!f && !l) return '—';
-  const firstName = f ? f[0].toUpperCase() + f.slice(1) : '';
+  const firstName = f ? (f[0].toUpperCase() + f.slice(1)).slice(0, 25) : '';
   const l3 = l.slice(0, 3);
   const l3cap = l3 ? l3[0].toUpperCase() + l3.slice(1).toLowerCase() : '';
   return [firstName, l3cap].filter(Boolean).join(' ');
@@ -167,6 +167,7 @@ exports.handler = async (event) => {
           location: locationCode(s.data.location),
           name: displayName(s.data.first_name, s.data.last_name),
           party: s.data.party_size || '',
+          staffAdded: s.source === 'restaurant-dashboard' || s['form-name'] === 'staff-reservation',
           done: marks.done === true,
           dismissed: marks.dismissed === true,
           minutes: timeToMinutes(s.data.time),

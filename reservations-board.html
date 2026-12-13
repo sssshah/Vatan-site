@@ -160,6 +160,10 @@ main{flex:1;min-height:0;overflow:hidden;padding:1.5rem 2.5rem 2rem;display:flex
 .row-location{justify-self:start;min-width:3.2rem;padding:0.28rem 0.55rem;border:1px solid rgba(212,168,83,0.45);border-radius:999px;background:rgba(212,168,83,0.1);font-family:'DM Sans',sans-serif;font-size:0.78rem;font-weight:700;letter-spacing:0.08em;text-align:center;color:var(--gold-light);}
 .row-name{font-size:1.7rem;font-weight:600;letter-spacing:0.02em;}
 .row-party{font-size:1.15rem;color:rgba(253,246,233,0.75);}
+.board-row.staff-added .row-name,
+.board-row.staff-added .row-party{color:#82D8C5;}
+.board-row.staff-added .row-dismiss{border-color:rgba(130,216,197,0.55);color:#82D8C5;}
+.board-row.staff-added .row-dismiss:hover{border-color:#A6F0DD;color:#A6F0DD;}
 
 .empty-state{
   flex:1;
@@ -661,7 +665,7 @@ function renderBoard(rows, date) {
 
   const sortedRows = [...visible].sort((a, b) => timeToMinutes(a.time) - timeToMinutes(b.time));
   body.innerHTML = sortedRows.map((r) => `
-    <div class="board-row ${isToday && timeToMinutes(r.time) < nowMin - 90 ? 'past' : ''} ${r.done ? 'done' : ''}" data-id="${escapeHtml(r.id)}">
+    <div class="board-row ${r.staffAdded ? 'staff-added' : ''} ${isToday && timeToMinutes(r.time) < nowMin - 90 ? 'past' : ''} ${r.done ? 'done' : ''}" data-id="${escapeHtml(r.id)}">
       <input type="checkbox" class="row-check" aria-label="Mark done" ${r.done ? 'checked' : ''}>
       <span class="row-time">${escapeHtml(r.time)}</span>
       <span class="row-location">${escapeHtml(r.location)}</span>
@@ -952,7 +956,7 @@ function showQuickToast(message) {
 function quickInitials(first, last) {
   const firstValue = String(first || '').trim();
   const lastValue = String(last || '').trim();
-  const firstName = firstValue ? firstValue[0].toUpperCase() + firstValue.slice(1) : '';
+  const firstName = firstValue ? (firstValue[0].toUpperCase() + firstValue.slice(1)).slice(0, 25) : '';
   const lastPart = lastValue.slice(0, 3);
   const formattedLast = lastPart ? lastPart[0].toUpperCase() + lastPart.slice(1).toLowerCase() : '';
   return [firstName, formattedLast].filter(Boolean).join(' ') || '—';
@@ -988,6 +992,7 @@ quickForm.addEventListener('submit', async (event) => {
         location: locationCode,
         name: quickInitials(formData.get('first_name'), formData.get('last_name')),
         party: String(formData.get('party_size')),
+        staffAdded: true,
         done: false,
         dismissed: false,
       });
