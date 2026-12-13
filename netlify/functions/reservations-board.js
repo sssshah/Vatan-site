@@ -34,14 +34,14 @@ function validDateParam(value) {
   return value;
 }
 
-function initials(first, last) {
+function displayName(first, last) {
   const f = (first || '').trim();
   const l = (last || '').trim();
   if (!f && !l) return '—';
-  const fi = f ? `${f[0].toUpperCase()}.` : '';
+  const firstName = f ? f[0].toUpperCase() + f.slice(1) : '';
   const l3 = l.slice(0, 3);
   const l3cap = l3 ? l3[0].toUpperCase() + l3.slice(1).toLowerCase() : '';
-  return [fi, l3cap].filter(Boolean).join(' ');
+  return [firstName, l3cap].filter(Boolean).join(' ');
 }
 
 function locationCode(location) {
@@ -165,7 +165,7 @@ exports.handler = async (event) => {
           id: s.id,
           time: s.data.time || '',
           location: locationCode(s.data.location),
-          name: initials(s.data.first_name, s.data.last_name),
+          name: displayName(s.data.first_name, s.data.last_name),
           party: s.data.party_size || '',
           done: marks.done === true,
           dismissed: marks.dismissed === true,
