@@ -105,7 +105,32 @@ header{
 .dismissed-bar.show{display:block;}
 .board-row.done{opacity:0.6;}
 .board-row.done .row-name{text-decoration:line-through;}
-.row-check{width:1.5rem;height:1.5rem;accent-color:var(--gold);cursor:pointer;justify-self:center;}
+.row-check{
+  appearance:none;
+  -webkit-appearance:none;
+  width:1.5rem;
+  height:1.5rem;
+  border:1px solid rgba(212,168,83,0.55);
+  border-radius:5px;
+  background:rgba(253,246,233,0.18);
+  display:grid;
+  place-content:center;
+  cursor:pointer;
+  justify-self:center;
+  transition:background-color 0.15s,border-color 0.15s;
+}
+.row-check::before{
+  content:"";
+  width:0.38rem;
+  height:0.68rem;
+  border:solid var(--dark);
+  border-width:0 2px 2px 0;
+  transform:translateY(-1px) rotate(45deg) scale(0);
+  transition:transform 0.12s ease-in-out;
+}
+.row-check:checked{background:var(--gold);border-color:var(--gold);}
+.row-check:checked::before{transform:translateY(-1px) rotate(45deg) scale(1);}
+.row-check:focus-visible{outline:2px solid var(--gold-light);outline-offset:3px;}
 .row-dismiss{width:1.9rem;height:1.9rem;border-radius:999px;border:1px solid rgba(212,168,83,0.35);background:transparent;color:rgba(253,246,233,0.6);font-size:0.95rem;line-height:1;cursor:pointer;justify-self:center;}
 .row-dismiss:hover{border-color:var(--gold);color:var(--gold-light);}
 
@@ -956,7 +981,7 @@ function showQuickToast(message) {
 function quickInitials(first, last) {
   const firstValue = String(first || '').trim();
   const lastValue = String(last || '').trim();
-  const firstName = firstValue ? (firstValue[0].toUpperCase() + firstValue.slice(1)).slice(0, 25) : '';
+  const firstName = firstValue ? (firstValue[0].toUpperCase() + firstValue.slice(1)).slice(0, 20) : '';
   const lastPart = lastValue.slice(0, 3);
   const formattedLast = lastPart ? lastPart[0].toUpperCase() + lastPart.slice(1).toLowerCase() : '';
   return [firstName, formattedLast].filter(Boolean).join(' ') || '—';
