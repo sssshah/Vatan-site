@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-saturday-buffet-2026-12-19",
+    file:     "Edison_Saturday_Buffet_2026-12-19.png",
+    day:      "Sat, Dec 19 · 11:30 AM–3 PM",
+    name:     "Unlimited Saturday Buffet",
+    desc:     "Fried rice, chilly milli momos, chilli paneer gravy, sesame aloo curry, butter paneer, veg Kolhapuri, dal tadka, live pani poori & more",
+    price:    "$22.99",
+    active:   Date.now() < Date.parse("2026-12-19T15:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_Saturday_Buffet_2026-12-19.png",
+    locations: "Edison"
+  },
+  {
     id:       "edison-saturday-buffet-2026-12-12",
     file:     "Edison_Saturday_Buffet_2026-12-12.jpg",
     day:      "Sat, Dec 12 · 11:30 AM–3 PM",
