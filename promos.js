@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-saturday-buffet-2026-12-26",
+    file:     "Edison_Saturday_Buffet_2026-12-26.png",
+    day:      "Sat, Dec 26 · 11:30 AM–3 PM",
+    name:     "Unlimited Saturday Buffet",
+    desc:     "Mushroom ke kebab, mix tandoori paneer, chilli momos, paneer angara, dal bukhara, bhel puri, live pani puri, gajar halwa & more",
+    price:    "$22.99",
+    active:   Date.now() < Date.parse("2026-12-26T15:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_Saturday_Buffet_2026-12-26.png",
+    locations: "Edison"
+  },
+  {
     id:       "edison-sunday-buffet-2026-12-20",
     file:     "Edison_Sunday_Buffet_2026-12-20.png",
     day:      "Sun, Dec 20 · 11:30 AM–3 PM",
