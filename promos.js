@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-sunday-buffet-2026-12-27",
+    file:     "Edison_Sunday_Buffet_2026-12-27.jpeg",
+    day:      "Sun, Dec 27 · 11:30 AM–3 PM",
+    name:     "Unlimited Sunday Buffet",
+    desc:     "Chilly idly, bhel poori, papdi chaat, methi malai mutter, Amritsari choley, paneer tikka masala, live dosa, mango ras & more",
+    price:    "$22.99",
+    active:   Date.now() < Date.parse("2026-12-27T15:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_Sunday_Buffet_2026-12-27.jpeg",
+    locations: "Edison"
+  },
+  {
     id:       "edison-saturday-buffet-2026-12-26",
     file:     "Edison_Saturday_Buffet_2026-12-26.png",
     day:      "Sat, Dec 26 · 11:30 AM–3 PM",
