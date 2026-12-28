@@ -1,8 +1,8 @@
 // Reservations board backend (reservations-board.html).
 // GET: returns one day's rows out of Netlify Forms — the same store the
 // "reservation" form already writes to — plus that day's sign-off state.
-// Only display-safe fields leave here (initials, time, location code,
-// party size, plus the opaque submission id). Email/phone/notes never leave.
+// Only the display fields leave here (short name, phone, time, location code,
+// party size, plus the opaque submission id). Email and notes never leave.
 //   ?loc=jc|ew|ed|edi   optional location filter (default: all)
 //   ?date=YYYY-MM-DD    optional day in America/New_York (default: today)
 // POST: records sign-off/dismiss state for one reservation in Netlify Blobs
@@ -42,6 +42,14 @@ function displayName(first, last) {
   const l3 = l.slice(0, 3);
   const l3cap = l3 ? l3[0].toUpperCase() + l3.slice(1).toLowerCase() : '';
   return [firstName, l3cap].filter(Boolean).join(' ');
+}
+
+// The website form accepts any phone format: 10-digit US numbers are tidied up,
+// anything else is shown as the guest typed it.
+function displayPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^1/, '');
+  if (digits.length !== 10) return String(value || '').trim().slice(0, 24);
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
 }
 
 function locationCode(location) {
@@ -170,6 +178,7 @@ exports.handler = async (event) => {
           location: locationCode(s.data.location),
           name: displayName(s.data.first_name, s.data.last_name),
           party: s.data.party_size || '',
+          phone: displayPhone(s.data.phone),
           staffAdded: s.sourceFormName === 'staff-reservation',
           done: marks.done === true,
           dismissed: marks.dismissed === true,

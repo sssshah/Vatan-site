@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1C1008">
+<meta name="format-detection" content="telephone=no">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -185,6 +186,8 @@ main{flex:1;min-height:0;overflow:hidden;padding:1.5rem 2.5rem 2rem;display:flex
 .row-location{justify-self:start;min-width:3.2rem;padding:0.28rem 0.55rem;border:1px solid rgba(212,168,83,0.45);border-radius:999px;background:rgba(212,168,83,0.1);font-family:'DM Sans',sans-serif;font-size:0.78rem;font-weight:700;letter-spacing:0.08em;text-align:center;color:var(--gold-light);}
 .row-name{font-size:1.7rem;font-weight:600;letter-spacing:0.02em;}
 .row-party{font-size:1.15rem;color:rgba(253,246,233,0.75);}
+.row-guest{min-width:0;display:flex;flex-direction:column;}
+.row-phone{margin-top:0.15rem;font-family:'DM Sans',sans-serif;font-size:0.72rem;font-weight:500;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:rgba(253,246,233,0.7);}
 .board-row.staff-added .row-name,
 .board-row.staff-added .row-party{color:#82D8C5;}
 .board-row.staff-added .row-dismiss{border-color:rgba(130,216,197,0.55);color:#82D8C5;}
@@ -405,6 +408,10 @@ footer{
         <div class="quick-field">
           <label for="quickLast">Last name <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional)</span></label>
           <input id="quickLast" name="last_name" type="text" autocomplete="off">
+        </div>
+        <div class="quick-field full">
+          <label for="quickPhone">Phone <span style="font-weight:400;text-transform:none;letter-spacing:0;">(optional)</span></label>
+          <input id="quickPhone" name="phone" type="tel" autocomplete="off" placeholder="(732) 555-0123" pattern="\(\d{3}\) \d{3}-\d{4}" title="Enter all 10 digits, or leave it blank">
         </div>
         <div class="quick-field">
           <label for="quickLocation">Location *</label>
@@ -694,7 +701,10 @@ function renderBoard(rows, date) {
       <input type="checkbox" class="row-check" aria-label="Mark done" ${r.done ? 'checked' : ''}>
       <span class="row-time">${escapeHtml(r.time)}</span>
       <span class="row-location">${escapeHtml(r.location)}</span>
-      <span class="row-name">${escapeHtml(r.name)}</span>
+      <span class="row-guest">
+        <span class="row-name">${escapeHtml(r.name)}</span>
+        ${r.phone ? `<span class="row-phone">${escapeHtml(r.phone)}</span>` : ''}
+      </span>
       <span class="row-party">${escapeHtml(r.party)}</span>
       <button type="button" class="row-dismiss" aria-label="Dismiss">\u00d7</button>
     </div>
@@ -987,6 +997,31 @@ function quickInitials(first, last) {
   return [firstName, formattedLast].filter(Boolean).join(' ') || '—';
 }
 
+// US phone: staff type digits only; "(732) 555-0123" is built as they go.
+// A leading country code 1 is dropped (US area codes never start with 1).
+function formatUsPhone(value) {
+  const digits = String(value || '').replace(/\D/g, '').replace(/^1/, '').slice(0, 10);
+  if (!digits) return '';
+  if (digits.length <= 3) return `(${digits}`;
+  if (digits.length <= 6) return `(${digits.slice(0, 3)}) ${digits.slice(3)}`;
+  return `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`;
+}
+
+const quickPhone = document.getElementById('quickPhone');
+quickPhone.addEventListener('input', () => {
+  // Keep the caret beside the same digit when editing mid-number.
+  const atEnd = quickPhone.selectionStart === quickPhone.value.length;
+  let digitsBefore = quickPhone.value.slice(0, quickPhone.selectionStart).replace(/\D/g, '').length;
+  quickPhone.value = formatUsPhone(quickPhone.value);
+  if (atEnd) return;
+  let caret = 0;
+  while (digitsBefore > 0 && caret < quickPhone.value.length) {
+    if (/\d/.test(quickPhone.value[caret])) digitsBefore--;
+    caret++;
+  }
+  quickPhone.setSelectionRange(caret, caret);
+});
+
 document.getElementById('quickAddButton').addEventListener('click', openQuickAdd);
 document.getElementById('quickClose').addEventListener('click', closeQuickAdd);
 document.getElementById('quickCancel').addEventListener('click', closeQuickAdd);
@@ -1016,6 +1051,7 @@ quickForm.addEventListener('submit', async (event) => {
         time: String(formData.get('time')),
         location: locationCode,
         name: quickInitials(formData.get('first_name'), formData.get('last_name')),
+        phone: String(formData.get('phone')),
         party: String(formData.get('party_size')),
         staffAdded: true,
         done: false,
@@ -1052,10 +1088,39 @@ quickForm.addEventListener('submit', async (event) => {
   }
 });
 
-refreshBoard();
-setInterval(refreshBoard, 300000); // 5 minutes
+// The installed app can stay open for days, so once a night (the first refresh
+// after midnight in New York) it checks whether a newer version of this page was
+// deployed and reloads itself. It waits if someone is filling in Quick Add, and
+// tries again on the next refresh if the tablet is offline.
+let pageVersion = null;
+let versionCheckedOn = '';
+async function reloadIfUpdated() {
+  const today = nyToday();
+  if (versionCheckedOn === today) return;
+  try {
+    const response = await fetch('/reservations-board.html', { cache: 'no-store' });
+    if (!response.ok) return;
+    const latest = await response.text();
+    if (pageVersion !== null && latest !== pageVersion) {
+      if (!quickModal.classList.contains('open')) location.reload();
+      return;
+    }
+    pageVersion = latest;
+    versionCheckedOn = today;
+  } catch (error) {
+    // Offline: try again on the next refresh.
+  }
+}
+
+function refreshAll() {
+  refreshBoard();
+  reloadIfUpdated();
+}
+
+refreshAll();
+setInterval(refreshAll, 300000); // 5 minutes
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') refreshBoard();
+  if (document.visibilityState === 'visible') refreshAll();
 });
 
 if ('serviceWorker' in navigator) {
