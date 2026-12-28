@@ -323,6 +323,8 @@ nav.scrolled{box-shadow:0 4px 24px rgba(0,0,0,0.3);}
 }
 .availability-notice.show{display:block;}
 .availability-notice a{color:var(--maroon);font-weight:700;text-decoration:none;}
+#largePartyNotice{margin-top:0.7rem;margin-bottom:0;}
+.availability-notice a.large-party-call{display:block;margin-top:0.7rem;padding:0.75rem 1rem;border-radius:50px;background:var(--maroon);color:#fff;text-align:center;}
 
 /* SUCCESS STATE */
 .form-success{
@@ -745,6 +747,7 @@ footer{background:var(--dark);padding:3rem 2rem 2rem;border-top:1px solid rgba(2
               <option>9 guests</option>
               <option>10+ guests (call us)</option>
             </select>
+            <div class="availability-notice" id="largePartyNotice" role="status" aria-live="polite"></div>
           </div>
 
           <div class="field">
@@ -952,6 +955,7 @@ function rawReservationEntry(config, locationCode, date) {
 // cannot be loaded, the static JSON alone decides.
 const intakeLocationNames = { JC: 'Jersey City', EW: 'East Windsor', EDI: 'Edison' };
 let availabilityRefresh = 0;
+let lastIntakeStops = {};
 
 async function loadIntakeStops(date) {
   if (!date) return {};
@@ -994,6 +998,7 @@ async function refreshReservationAvailability() {
   const refresh = ++availabilityRefresh;
   const stops = await loadIntakeStops(date);
   if (refresh === availabilityRefresh && date === dateInput.value) {
+    lastIntakeStops = stops;
     updateReservationAvailability(stops);
   }
 }
@@ -1041,6 +1046,22 @@ function isFullDayReservationBlock(block) {
   return Boolean(block && (block.allDay === true || !Array.isArray(block.blockedRanges)));
 }
 
+// Parties of 10 or more are not taken online: show the selected location's
+// number and turn off submit. Only called where booking is otherwise allowed,
+// so it never overrides a blocked date or a staff pause.
+function applyLargePartyRule() {
+  const isLarge = document.getElementById('partySize').value.startsWith('10+');
+  const notice = document.getElementById('largePartyNotice');
+  notice.classList.toggle('show', isLarge);
+  if (!isLarge) { notice.textContent = ''; return true; }
+  const phone = reservationPhones[currentLocationCode];
+  notice.innerHTML = `For groups of 10 or more, please call us so we can plan your table. <a class="large-party-call" href="${phone.href}">📞 Call ${intakeLocationNames[currentLocationCode]} ${phone.display}</a>`;
+  const submitButton = document.querySelector('.btn-reserve');
+  submitButton.disabled = true;
+  submitButton.textContent = 'Please call for 10+ guests';
+  return false;
+}
+
 function updateReservationAvailability(stops) {
   const notice = document.getElementById('availabilityNotice');
   const timeSelect = document.getElementById('resTime');
@@ -1084,6 +1105,7 @@ function updateReservationAvailability(stops) {
     timeSelect.disabled = true;
     submitButton.disabled = true;
     submitButton.textContent = 'Date unavailable';
+    document.getElementById('largePartyNotice').classList.remove('show');
     notice.innerHTML = `${escapeAvailabilityText(message)} Please call the restaurant at <a href="${phone.href}">${phone.display}</a> for assistance, or choose another date.`;
     notice.classList.add('show');
     return false;
@@ -1101,7 +1123,7 @@ function updateReservationAvailability(stops) {
     submitButton.innerHTML = '✨ &nbsp; Confirm Reservation';
     notice.innerHTML = `Online reservations are full for ${ranges || 'some times'} on this date. Other times remain available, or call <a href="${phone.href}">${phone.display}</a>.`;
     notice.classList.add('show');
-    return !selectedTimeWasBlocked;
+    return applyLargePartyRule() && !selectedTimeWasBlocked;
   }
 
   timeSelect.disabled = false;
@@ -1109,7 +1131,7 @@ function updateReservationAvailability(stops) {
   submitButton.innerHTML = '✨ &nbsp; Confirm Reservation';
   notice.classList.remove('show');
   notice.textContent = '';
-  return true;
+  return applyLargePartyRule();
 }
 
 function selectLoc(loc) {
@@ -1128,6 +1150,10 @@ const initialLocation = requestedLocation && /^(jc|ew|edi|ed)$/i.test(requestedL
   : 'EDI';
 selectLoc(initialLocation);
 dateInput.addEventListener('change', refreshReservationAvailability);
+document.getElementById('partySize').addEventListener('change', () => {
+  // While a booking is being sent, the submit handler owns the button.
+  if (document.getElementById('resForm').dataset.submitting !== 'true') updateReservationAvailability(lastIntakeStops);
+});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') refreshReservationAvailability();
 });

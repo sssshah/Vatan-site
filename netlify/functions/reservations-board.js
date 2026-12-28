@@ -177,7 +177,8 @@ exports.handler = async (event) => {
           time: s.data.time || '',
           location: locationCode(s.data.location),
           name: displayName(s.data.first_name, s.data.last_name),
-          party: s.data.party_size || '',
+          // "10+ guests (call us)" is customer wording; reception just needs "10+".
+          party: String(s.data.party_size || '').replace(/^10\+.*$/, '10+'),
           phone: displayPhone(s.data.phone),
           staffAdded: s.sourceFormName === 'staff-reservation',
           done: marks.done === true,
