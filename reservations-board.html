@@ -3,6 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<script>
+/* iPhone/iPad zoom in when a field under 16px is tapped and stay zoomed, so the board slides sideways.
+   This stops that without changing font sizes. Pinch zoom still works there; Android is left alone. */
+if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+  document.querySelector('meta[name="viewport"]').content += ', maximum-scale=1';
+}
+</script>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#1C1008">
 <meta name="format-detection" content="telephone=no">
@@ -256,6 +263,8 @@ footer{
 .quick-field.full{grid-column:1/-1;}
 .quick-field label{font-size:0.68rem;font-weight:700;letter-spacing:0.09em;text-transform:uppercase;color:#6f4b31;}
 .quick-field input,.quick-field select{width:100%;min-height:2.6rem;border:1px solid #d9c5a8;border-radius:9px;background:#fffdf8;color:var(--dark);padding:0.5rem 0.65rem;font:600 0.9rem 'DM Sans',sans-serif;}
+/* iPhone/iPad only: their date box ignores width:100% and sticks out of the form. */
+@supports (-webkit-touch-callout:none){.quick-field input[type="date"]{-webkit-appearance:none;appearance:none;min-width:0;max-width:100%;}}
 .quick-field input:focus,.quick-field select:focus{outline:2px solid rgba(200,102,10,0.25);border-color:var(--saffron);}
 .quick-party-note{margin-top:0.35rem;font-size:0.72rem;line-height:1.35;color:#7a1c2e;}
 .quick-hint{min-height:1.2rem;margin-top:0.65rem;font-size:0.78rem;color:#7a1c2e;}
