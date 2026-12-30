@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-new-years-eve-buffet-2026-12-31",
+    file:     "Edison_New_Years_Eve_Buffet_2026-12-31.jpeg",
+    day:      "Thu, Dec 31 · 5:30 PM–11 PM",
+    name:     "New Year’s Eve Grand Buffet",
+    desc:     "25+ items including live pani puri, chaat, paneer lababdar, dal makhani, veg Hakka noodles, five types of live dosa, and desserts",
+    price:    "$27.99",
+    active:   Date.now() < Date.parse("2026-12-31T23:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_New_Years_Eve_Buffet_2026-12-31.jpeg",
+    locations: "Edison"
+  },
+  {
     id:       "edison-sunday-buffet-2026-12-27",
     file:     "Edison_Sunday_Buffet_2026-12-27.jpeg",
     day:      "Sun, Dec 27 · 11:30 AM–3 PM",
