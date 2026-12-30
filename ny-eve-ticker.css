@@ -1,0 +1,22 @@
+.nye-ticker[hidden]{display:none!important}
+.nye-ticker{margin-top:70px;display:flex;align-items:center;gap:0;background:linear-gradient(90deg,#20140a,#35210c 50%,#20140a);color:#ffe4a3;border-top:1px solid #be8b36;border-bottom:1px solid #be8b36;min-height:42px;position:relative;z-index:3;font-family:'DM Sans',sans-serif;overflow:hidden}
+.nye-ticker-label{align-self:stretch;display:flex;align-items:center;padding:0 1rem;background:#e6b65c;color:#261606;font-size:.72rem;font-weight:800;letter-spacing:.09em;white-space:nowrap}
+.nye-ticker-link{display:block;flex:1;min-width:0;overflow:hidden;color:inherit;text-decoration:none;padding:.55rem 0;font-size:.86rem;font-weight:700;letter-spacing:.025em}
+.nye-ticker-track{display:flex;width:max-content;animation:nye-ticker-scroll 28s linear infinite}
+.nye-ticker-copy{display:block;white-space:nowrap;min-width:100vw;padding:0 1.5rem}
+.nye-ticker-control{border:0;border-left:1px solid #77552a;background:transparent;color:#ffe4a3;align-self:stretch;padding:0 .8rem;cursor:pointer;font-size:.85rem;min-width:42px}
+.nye-ticker-link:focus-visible,.nye-ticker-control:focus-visible{outline:2px solid #ffe4a3;outline-offset:-3px}
+.nye-ticker-link:hover .nye-ticker-track{animation-play-state:paused}
+.nye-ticker.is-paused .nye-ticker-track,.nye-ticker-link:focus-visible .nye-ticker-track{animation:none;transform:none;width:auto}
+.nye-ticker.is-paused .nye-ticker-copy,.nye-ticker-link:focus-visible .nye-ticker-copy{white-space:normal;min-width:0}
+.nye-ticker.is-paused .nye-ticker-copy[aria-hidden],.nye-ticker-link:focus-visible .nye-ticker-copy[aria-hidden]{display:none}
+@keyframes nye-ticker-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+@media(max-width:600px){.nye-ticker{min-height:38px}.nye-ticker-label{padding:0 .55rem;font-size:.62rem}.nye-ticker-link{font-size:.78rem}.nye-ticker-control{padding:0 .5rem;min-width:34px}}
+@media(prefers-reduced-motion:reduce){.nye-ticker-track{animation:none;width:auto}.nye-ticker-copy{white-space:normal;min-width:0;padding:0 .7rem}.nye-ticker-copy[aria-hidden],.nye-ticker-control{display:none}}
+
+.nye-flyer-dialog{position:fixed;inset:0;margin:auto;width:min(92vw,800px);max-width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:10px;border:1px solid #be8b36;border-radius:14px;background:#21160d;color:#ffe4a3;box-sizing:border-box;overflow:hidden}
+.nye-flyer-dialog[open]{display:flex;flex-direction:column;align-items:center;gap:8px}
+.nye-flyer-dialog::backdrop{background:rgba(15,9,4,.82)}
+.nye-flyer-dialog img{display:block;width:100%;min-height:0;max-height:calc(100dvh - 90px);object-fit:contain;border-radius:6px}
+.nye-flyer-close{align-self:flex-end;flex-shrink:0;width:44px;height:44px;border:1px solid #e6b65c;border-radius:50%;background:#e6b65c;color:#261606;font:700 1.65rem/1 sans-serif;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.nye-flyer-close:focus-visible{outline:3px solid #fff;outline-offset:2px}

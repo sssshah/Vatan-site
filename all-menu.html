@@ -598,6 +598,7 @@ footer{background:var(--dark);padding:3rem 2rem 2rem;border-top:1px solid rgba(2
     }
   });
 </script>
+<link rel="stylesheet" href="ny-eve-ticker.css">
 </head>
 <body>
 
@@ -652,6 +653,18 @@ footer{background:var(--dark);padding:3rem 2rem 2rem;border-top:1px solid rgba(2
   <a href="reservations.html" style="color:var(--gold);font-weight:700;">Reserve a Table</a>
 </div>
 
+
+<aside class="nye-ticker" id="nyeTicker" aria-label="New Year’s Eve special" hidden>
+  <span class="nye-ticker-label">SPECIAL</span>
+  <a class="nye-ticker-link" href="images/promos/Edison_New_Years_Eve_Buffet_2026-12-31.jpeg" target="_blank" rel="noopener" aria-label="View New Year’s Eve Grand Buffet flyer for Edison">
+    <span class="nye-ticker-track">
+      <span class="nye-ticker-copy">✦ New Year’s Eve Grand Buffet · Edison Only · 5:30–11 PM · $27.99/person · 25+ Items · Live Dosa &amp; Pani Puri ✦</span>
+      <span class="nye-ticker-copy" aria-hidden="true">✦ New Year’s Eve Grand Buffet · Edison Only · 5:30–11 PM · $27.99/person · 25+ Items · Live Dosa &amp; Pani Puri ✦</span>
+    </span>
+  </a>
+  <button class="nye-ticker-control" type="button" aria-label="Pause ticker animation">Ⅱ</button>
+</aside>
+<script src="ny-eve-ticker.js"></script>
 
 <!-- HERO -->
 <div class="menu-hero">
