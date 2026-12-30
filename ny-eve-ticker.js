@@ -21,7 +21,7 @@
     close.setAttribute('aria-label', 'Close flyer');
     const image = document.createElement('img');
     image.src = link.href;
-    image.alt = 'New Year’s Eve Grand Buffet flyer for Edison';
+    image.alt = 'New Year’s Eve Grand Buffet flyer for Edison and East Windsor';
     dialog.append(close, image);
     document.body.append(dialog);
     let previousOverflow = '';
