@@ -242,7 +242,8 @@ const VATAN_PROMOS = [
     price:    "$19.99",
     active:   true,
     lightbox: true,
-    locations: "East Windsor"
+    locations: Date.now() < Date.parse("2027-01-01T22:00:00-05:00")
+      ? "East Windsor" : "East Windsor, Edison"
   },
   {
     id:       "farali-thali",

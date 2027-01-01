@@ -7,7 +7,23 @@
     ticker.hidden = Date.now() >= expires;
   }
   updateVisibility();
-  if (!ticker.hidden) setTimeout(updateVisibility, expires - Date.now());
+  // Refresh the specials once at the cutoff so open pages pick up the
+  // restored Friday locations and remove the one-day New Year special.
+  if (!ticker.hidden) {
+    function refreshAtCutoff() {
+      const remaining = expires - Date.now();
+      if (remaining > 0) {
+        setTimeout(refreshAtCutoff, Math.min(remaining, 2147483647));
+        return;
+      }
+      updateVisibility();
+      window.location.reload();
+    }
+    setTimeout(refreshAtCutoff, Math.min(expires - Date.now(), 2147483647));
+    document.addEventListener('visibilitychange', function() {
+      if (!document.hidden && Date.now() >= expires) refreshAtCutoff();
+    });
+  }
   document.addEventListener('visibilitychange', updateVisibility);
   const link = ticker.querySelector('.nye-ticker-link');
   const dialog = document.createElement('dialog');
