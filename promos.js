@@ -36,6 +36,18 @@
 
 const VATAN_PROMOS = [
   {
+    id:       "edison-new-year-special-2027-01-01",
+    file:     "Edison_New_Year_Special_2027-01-01.png",
+    day:      "Fri, Jan 1 · 5:30 PM–10 PM",
+    name:     "New Year Special Unlimited Buffet",
+    desc:     "Live pani poori, spring rolls, veg Hakka noodles, veg Manchurian, malai kofta, paneer biryani, saag paneer and desserts",
+    price:    "$24.99",
+    active:   Date.now() < Date.parse("2027-01-01T22:00:00-05:00"),
+    lightbox: true,
+    lightboxFile: "Edison_New_Year_Special_2027-01-01.png",
+    locations: "Edison"
+  },
+  {
     id:       "edison-new-years-eve-buffet-2026-12-31",
     file:     "Edison_New_Years_Eve_Buffet_2026-12-31_v3.jpeg",
     day:      "Thu, Dec 31 · 5:30 PM–11 PM",
@@ -230,7 +242,7 @@ const VATAN_PROMOS = [
     price:    "$19.99",
     active:   true,
     lightbox: true,
-    locations: "East Windsor, Edison"
+    locations: "East Windsor"
   },
   {
     id:       "farali-thali",

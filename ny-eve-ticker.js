@@ -1,7 +1,7 @@
 (function() {
   const ticker = document.getElementById('nyeTicker');
   if (!ticker) return;
-  const expires = Date.parse('2026-12-31T23:00:00-05:00');
+  const expires = Date.parse('2027-01-01T22:00:00-05:00');
   const control = ticker.querySelector('.nye-ticker-control');
   function updateVisibility() {
     ticker.hidden = Date.now() >= expires;
@@ -13,7 +13,7 @@
   const dialog = document.createElement('dialog');
   if (typeof dialog.showModal === 'function') {
     dialog.className = 'nye-flyer-dialog';
-    dialog.setAttribute('aria-label', 'New Year’s Eve Grand Buffet flyer');
+    dialog.setAttribute('aria-label', 'New Year Special buffet flyer');
     const close = document.createElement('button');
     close.type = 'button';
     close.className = 'nye-flyer-close';
@@ -21,7 +21,7 @@
     close.setAttribute('aria-label', 'Close flyer');
     const image = document.createElement('img');
     image.src = link.href;
-    image.alt = 'New Year’s Eve Grand Buffet flyer for Edison and East Windsor';
+    image.alt = 'New Year Special buffet flyer for Edison';
     dialog.append(close, image);
     document.body.append(dialog);
     let previousOverflow = '';
