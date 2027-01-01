@@ -37,14 +37,14 @@
 const VATAN_PROMOS = [
   {
     id:       "edison-new-year-special-2027-01-01",
-    file:     "Edison_New_Year_Special_2027-01-01.png",
+    file:     "New_Year_Special_2027-01-01_Friday.png",
     day:      "Fri, Jan 1 · 5:30 PM–10 PM",
     name:     "New Year Special Unlimited Buffet",
     desc:     "Live pani poori, spring rolls, veg Hakka noodles, veg Manchurian, malai kofta, paneer biryani, saag paneer and desserts",
     price:    "$24.99",
     active:   Date.now() < Date.parse("2027-01-01T22:00:00-05:00"),
     lightbox: true,
-    lightboxFile: "Edison_New_Year_Special_2027-01-01.png",
+    lightboxFile: "New_Year_Special_2027-01-01_Friday.png",
     locations: "Edison"
   },
   {
